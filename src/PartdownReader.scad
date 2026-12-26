@@ -460,6 +460,12 @@ SB = [for (i = [0 : 1 : len(SK) - 1]) len(SK[i][6]) > 0 ? undef : bbs(i)];
 function skbb(i) = SB[i];
 function sktree(i) = let(d = SK[i][4]) len(d) == 1 ? d[0][1] : sumtree(d, len(d) - 1);
 function sumtree(d, k) = k == 0 ? d[0][1] : ["b", "+", sumtree(d, k - 1), d[k][1]];
+// Every sketch as polygons, and as loops, worked out once: rounding asks for them again and again. The loops cost most, so only a part with
+// rounded or beveled edges has them made up front.
+EDGED = len([for (s = S) if (s[0] == "feat" && s[2][0] == "c" && (s[2][1] == "fillet" || s[2][1] == "chamfer")) 1]) > 0;
+COMPS = [for (i = [0 : 1 : len(SK) - 1]) len(SK[i][6]) > 0 ? ["u"] : comp(sktree(i), SK[i][2])];
+LOOPS = [for (c = COMPS) EDGED ? loops(c) : undef];
+function sk_loops(i) = EDGED ? LOOPS[i] : loops(COMPS[i]);
 // "far away": well past anything the part names, since some parts are metres long
 function nmax(n) = let(t = n[0]) t == "n" ? abs(n[1]) : t == "b" ? max(nmax(n[2]), nmax(n[3])) : t == "neg" ? nmax(n[1]) : t == "l" ? max(concat([0], [for (x = n[1]) nmax(x)]))
   : (t == "c" || t == "m") ? max(concat([0], [for (x = n[t == "c" ? 2 : 3]) nmax(x[0] == "p" ? x[1] : x[2])])) : 0;
@@ -507,7 +513,7 @@ function piecesk(t, r) = let(i = r[2][1], raw = SK[i][5], k = t[0] == "d" ? t[2]
     e = c[1] == "rect" ? [for (q = [["bottom", 0], ["right", 1], ["top", 2], ["left", 3]]) if (q[0] == k) q[1]][0] : k == "edge" ? ev(t[2]) : undef)
   (is_undef(P) || !is_num(e)) ? undef : let(a = P[e], b = P[(e + 1) % len(P)], cc = area2(P) > 0) cc ? [a, b] : [b, a];
 // a record's outline in its sketch, inside on the left, or undef
-function loops_of(r) = let(p = r[2]) p[0] == "sk" ? loops(comp(sktree(p[1]), SK[p[1]][2])) : p[0] == "t" ? loops(comp(p[1], SK[p[2]][2])) : p[0] == "pp" ? loops(pnode(p[1])) : undef;
+function loops_of(r) = let(p = r[2]) p[0] == "sk" ? sk_loops(p[1]) : p[0] == "t" ? loops(comp(p[1], SK[p[2]][2])) : p[0] == "pp" ? loops(pnode(p[1])) : undef;
 function mm3(v, j) = let(x = [for (p = v) p[j]]) [min(x), max(x)];
 // box around a feature in the part's axes; an entry is undef where it isn't known
 function wbox(fr, a, b, bb) = let(o = fr[0], u = fr[1], v = fr[2], n = fr[3])
@@ -521,12 +527,14 @@ function mkplace(n, recs) = (n[0] == "c" && n[1] == "place" && has(n[2], "origin
 function shiftfr(f, q) = !is_list(q) ? undef : [len(q) == 3 ? q - f[3] * ((q - f[0]) * f[3]) : f[0] + f[1] * q[0] + f[2] * q[1], f[1], f[2], f[3]];
 
 // ---------------------------------------------------------------- features -> records
-// record: [name, kind, profile, frame, a, b, rims, 0, false, extra, box, wedges]
+// record: [name, kind, profile, frame, a, b, rims, 0, false, extra, box, wedges, stays, past]
 //   kind "add" "flare" "cut" "keep" "rev" "revcut" "revkeep" "half"
 //   profile ["sk", i] a sketch, ["t", tree, i] a changed outline, ["pp", points], ["c", points, d] round holes, ["k", points, d0, d1] countersinks, ["kk", points, d at the top, d at the bottom] cones
 //   rims: [t, way, kind, size, 1 for the floor of a cutter] with kind 1 round, 2 bevel.  wedges: [frame, kind, size, from, to], one straight edge each
+//   stays: [from, to, z, way, size], a piece of the outline whose edge stays sharp when the rest of that rim is rounded
+//   past: [fillet's name, what the record's profile, rims, wedges and stays were before it], for each fillet or chamfer that changed it
 //   extra: ["down"] or [] on add, [axis, at, angle] on rev, [profile, frame] of the foot on flare
-function rec(name, kind, prof, fr0, a0, b0, extra, bb) = let(fr = [sn(fr0[0]), sd(fr0[1]), sd(fr0[2]), sd(fr0[3])], a = sn(a0), b = sn(b0)) [name, kind, prof, fr, a, b, [], 0, false, extra, wbox(fr, a, b, bb), []];
+function rec(name, kind, prof, fr0, a0, b0, extra, bb) = let(fr = [sn(fr0[0]), sd(fr0[1]), sd(fr0[2]), sd(fr0[3])], a = sn(a0), b = sn(b0)) [name, kind, prof, fr, a, b, [], 0, false, extra, wbox(fr, a, b, bb), [], [], []];
 function upd(r, i, v) = [for (j = [0 : len(r) - 1]) j == i ? v : r[j]];
 function thread_d(s) = s == "M2" ? 1.6 : s == "M2.5" ? 2.05 : s == "M3" ? 2.5 : s == "M4" ? 3.3 : s == "M5" ? 4.2 : s == "M6" ? 5 : s == "M8" ? 6.8 : s == "M10" ? 8.5 : s == "M12" ? 10.2 : undef;
 function pts2(v) = (is_undef(v) || v == []) ? [] : is_list(v[0]) ? v : [v];
@@ -663,7 +671,7 @@ function mktube(name, cut, a, frms) = let(d = nv(a, "d"), w = nv(a, "wall"), n =
   : closedpath(P) ? (is_num(w) ? fail(name, "a closed tube can't have a wall") : [solidrec(name, cut, [around(ringat(P[0], u3(P[1] - P[0]), d / 2), P)]), [], []])
   : let(o = skinned(along(ringat(P[0], u3(P[1] - P[0]), d / 2), P)), e0 = u3(P[1] - P[0]) * 0.02, z = len(P) - 1, e1 = u3(P[z] - P[z - 1]) * 0.02, Q = [for (i = [0 : z]) i == 0 ? P[0] - e0 : i == z ? P[z] + e1 : P[i]])
     [solidrec(name, cut, is_num(w) ? [o, skinned(along(ringat(Q[0], e0 / norm(e0), d / 2 - w), Q))] : [o], [P[0], -e0, P[z], e1]), [], []];
-function one_loop(si) = let(L = loops(comp(sktree(si), SK[si][2]))) (is_undef(L) || len(L) != 1) ? undef : L[0];
+function one_loop(si) = let(L = sk_loops(si)) (is_undef(L) || len(L) != 1) ? undef : L[0];
 function skframe(si, recs, frms) = let(pn = SK[si][1], nf = pn[0] == "i" ? fnd(pn[1], frms) : undef, f = !is_undef(nf) ? nf[1] : planefr(pn, recs)) (is_undef(f) || is_undef(SK[si][3])) ? f : shiftfr(f, ev(SK[si][3]));
 function mksweep(name, cut, a, recs, frms) = let(s0 = pa(a, 0), si = (!is_undef(s0) && s0[0] == "i") ? skidx(s0[1]) : undef, fr = is_undef(si) ? undef : skframe(si, recs, frms), ok = !is_undef(fr) && len(SK[si][6]) == 0, n = na(a, "along"))
   !ok ? fail(name, len(SK[si][6]) > 0 ? str("can't draw ", SK[si][6][0]) : "can't find the sketch it sweeps")
@@ -729,7 +737,7 @@ function isshut(recs, c, far, up, inn) = let(y = cross(c[1], c[2]), n = len([for
 function inrec(r, p) = r[1] == "add" ? (let(z = (p - r[3][0]) * r[3][3]) z > r[4] && z < r[5] && inloops(r, tosk(r[3], p)))
   : r[1] == "rev" ? (let(x = r[9][0] == "x", o = fromsk(r[3], x ? [0, r[9][1]] : [r[9][1], 0]), a = x ? r[3][1] : r[3][2], h = (p - o) * a, d = norm(p - o - h * a), k0 = r[3][x ? 1 : 2] * r[3][0], b = r[10])
       inloops(r, x ? [h, r[9][1] + d] : [r[9][1] + d, h]) || inloops(r, x ? [h, r[9][1] - d] : [r[9][1] - d, h])) : false;
-function inloops(r, q) = let(c = r[2][0] == "sk" ? comp(sktree(r[2][1]), SK[r[2][1]][2]) : ["u"]) c[0] == "u" ? false : memb(c, q);
+function inloops(r, q) = let(c = r[2][0] == "sk" ? COMPS[r[2][1]] : ["u"]) c[0] == "u" ? false : memb(c, q);
 function mkthread(name, a, recs) = let(c = is_undef(pa(a, 0)) ? undef : roundface(pa(a, 0), recs), p = nv(a, "pitch"), fn = na(a, "from"), ff = is_undef(fn) ? undef : facefr(fn, recs))
   !is_num(p) ? fail(name, "thread needs a pitch") : is_undef(c) ? fail(name, "can't find the round face of this thread (use name.sides on a plain rod, or name.wall on a round hole)")
   : is_undef(ff) ? fail(name, "thread needs from: a flat end of its rod or hole") : abs(ff[3] * c[1]) < 0.999 ? fail(name, "thread needs from: a flat end of its rod or hole")
@@ -769,13 +777,18 @@ function tfr(fr, tf) = tf[0] == "t" ? [fr[0] + tf[1], fr[1], fr[2], fr[3]]
   : [tf[1] + flipv(fr[0] - tf[1], tf[2]), flipv(fr[1], tf[2]), flipv(fr[2], tf[2]), flipv(fr[3], tf[2])];
 function copyrec(r, name, tf) = let(fr = tfr(r[3], tf), bb0 = r[2][0] == "sk" ? skbb(r[2][1]) : r[2][0] == "pp" ? bbp(r[2][1]) : r[2][0] == "t" ? skbb(r[2][2]) : undef,
     bb = (is_undef(bb0) || r[1] == "cut" || r[1] == "keep" || r[1] == "half") ? undef : (r[1] == "rev") ? revbb(bb0, r[9][0], r[9][1]) : (r[1] == "add") ? bb0 : undef)
-  [str(name, r[0][len(r[0]) - 3] == "#" ? str("#", r[0][len(r[0]) - 2], r[0][len(r[0]) - 1]) : ""), r[1], r[2], fr, r[4], r[5], r[6], r[7], r[8], r[1] == "flare" ? [r[9][0], tfr(r[9][1], tf)] : r[9], wbox(fr, r[4], r[5], bb), [for (w = r[11]) concat([tfr(w[0], tf)], [for (i = [1 : 4]) w[i]])]];
+  [str(name, r[0][len(r[0]) - 3] == "#" ? str("#", r[0][len(r[0]) - 2], r[0][len(r[0]) - 1]) : ""), r[1], r[2], fr, r[4], r[5], r[6], r[7], r[8], r[1] == "flare" ? [r[9][0], tfr(r[9][1], tf)] : r[9], wbox(fr, r[4], r[5], bb), [for (w = r[11]) concat([tfr(w[0], tf)], [for (i = [1 : 4]) w[i]])], r[12], []];
 function midplane(n, recs) = let(fa = facefr(pa(n[2], 0), recs), fb = facefr(pa(n[2], 1), recs))
   (is_undef(fa) || is_undef(fb)) ? undef : [(fa[0] + fb[0]) / 2, fb[1], fb[2], fb[3]];
+// A copy has only the rounding that is copied with it (boss + soft), so undo what the other fillets did to this record. undef when a fillet
+// that is copied came after one that isn't.
+function unround(r, names) = let(h = r[13], k = [for (i = [0 : 1 : len(h) - 1]) if (!isin(h[i][0], names)) i])
+  (is_undef(h) || len(k) == 0) ? r : len([for (i = [k[0] : len(h) - 1]) if (isin(h[i][0], names)) 1]) > 0 ? undef : let(o = h[k[0]]) [for (i = [0 : len(r) - 1]) i == 2 ? o[1] : i == 6 ? o[2] : i == 11 ? o[3] : i == 12 ? o[4] : r[i]];
 function mkcopy(name, f, a, recs) =
-  let(names = cnames(pa(a, 0)), src = [for (r = recs) if (isrec(r, names)) r],
+  let(names = cnames(pa(a, 0)), src0 = [for (r = recs) if (isrec(r, names)) unround(r, names)], src = isin(undef, src0) ? [] : src0,
       bad = [for (r = src) if (!isin(r[1], ["add", "addv", "cutv", "flare", "cut", "rev", "revcut", "half"])) r[0]], fb = fbad(f, a))
   len(fb) > 0 ? [[], [], [str(name, ": can't use ", fb[0])]] :
+  len(src0) > 0 && len(src) == 0 ? [[], [], [str(name, ": can't copy one of two fillets on a feature")]] :
   (len(src) == 0 || isin(undef, names)) ? [[], [], [str(name, ": can't find the feature to copy")]]
   : len(bad) > 0 ? [[], [], [str(name, ": can't copy ", bad[0])]]
   : f == "mirror" ? (let(pn = na(a, "across"), pf = is_undef(pn) ? undef : (pn[0] == "c" && pn[1] == "mid") ? midplane(pn, recs) : planefr(pn, recs))
@@ -805,18 +818,33 @@ function esum(e) = (e[0] == "b" && e[1] == "+") ? concat(esum(e[2]), esum(e[3]))
 function mkedge(name, kind, a, recs) = let(what = kind == 1 ? "rounded edge" : "beveled edge", size = a1(a), extra = [for (x = a) if (x[0] == "k" && x[1] != "run_on") x[1]],
     sharp = function(why) [recs, [str(name, ": ", what, " left sharp (", why, ")")]])
   len(extra) > 0 ? sharp(str(extra[0], ": is not read here")) : is_list(size) ? sharp("two sizes on one edge") : !is_num(size) ? sharp("its size can't be worked out") : size <= 0 ? [recs, []]
-  : edgeall(name, kind, size, what, esum(pa(a, 0)), recs, []);
-function edgeall(name, kind, size, what, es, recs, notes, i = 0) = i >= len(es) ? [recs, notes]
-  : let(r = edge1(name, kind, size, es[i], recs)) edgeall(name, kind, size, what, es, is_list(r) ? r : recs, is_list(r) ? notes : concat(notes, [str(name, ": ", what, " left sharp (", r, ")")]), i + 1);
+  : let(q = edgeall(name, kind, size, what, esum(pa(a, 0)), recs, []))
+    [[for (i = [0 : 1 : len(q[0]) - 1]) let(r = q[0][i], o = recs[i]) (i < len(recs) && r[0] == o[0] && (r[2] != o[2] || r[6] != o[6] || r[11] != o[11] || r[12] != o[12])) ? upd(r, 13, concat(r[13], [[name, o[2], o[6], o[11], o[12]]])) : r], q[1]];
+// Straight edges picked with near: a point. The kernel rounds only the stretch that the point lies on, so the new wedges end where it does.
+function trimto(p, recs, was) = let(M0 = [for (i = [0 : 1 : len(recs) - 1]) let(r = recs[i], n = i < len(was) ? len(was[i][11]) : 0) if (is_list(r[11]) && len(r[11]) > n) [i, n]])
+  len(M0) == 0 ? recs : let(w = recs[M0[0][0]][11][M0[0][1]], o = w[0][0], ax = w[0][3], cutter = recs[M0[0][0]][1] == "cut",
+    along = function(v) [let(a = (v[0][0] - o) * ax + v[3] * (v[0][3] * ax)) a, let(b = (v[0][0] - o) * ax + v[4] * (v[0][3] * ax)) b],
+    Z = [for (m = M0) for (i = [m[1] : len(recs[m[0]][11]) - 1]) each along(recs[m[0]][11][i])], A = o + ax * min(Z), B = o + ax * max(Z),
+    same = len([for (m = M0) for (i = [m[1] : len(recs[m[0]][11]) - 1]) let(v = recs[m[0]][11][i], d = v[0][0] - o) if (norm(d - ax * (d * ax)) > 0.01 || abs(v[0][3] * ax) < 0.9999) 1]) == 0,
+    M = same ? reaching(was, [[for (j = [0 : 2]) min(A[j], B[j]) - 1], [for (j = [0 : 2]) max(A[j], B[j]) + 1]]) : undef)
+  is_undef(M) ? recs : let(W = pieces(M, A, B, w[0][1], w[0][2], cutter), N = stretches([for (x = W) [x[2], false]]), at = (p - A) * ax / norm(B - A),
+    h = [for (i = [0 : 1 : len(W) - 1]) if (N[i] > 0 && at > W[i][0] - 1e-4 && at < W[i][1] + 1e-4) N[i]])
+  (len(h) == 0 || max(N) < 2) ? recs : let(I = [for (i = [0 : len(W) - 1]) if (N[i] == h[0]) i], w0 = I[0], w1 = I[len(I) - 1], L = norm(B - A), z0 = min(Z),
+    lo = h[0] == 1 ? -1e9 : z0 + L * (W[w0 - 1][0] + W[w0 - 1][1]) / 2, hi = h[0] == max(N) ? 1e9 : z0 + L * (W[w1 + 1][0] + W[w1 + 1][1]) / 2)
+  [for (i = [0 : len(recs) - 1]) let(m = [for (q = M0) if (q[0] == i) q[1]]) len(m) == 0 ? recs[i] : upd(recs[i], 11, [for (j = [0 : len(recs[i][11]) - 1]) let(v = recs[i][11][j]) if (j < m[0]) v
+      else let(k = v[0][3] * ax, c = (v[0][0] - o) * ax, a = k > 0 ? max(v[3], lo - c) : max(v[3], c - hi), b = k > 0 ? min(v[4], hi - c) : min(v[4], c - lo)) if (b > a) [v[0], v[1], v[2], a, b]])];
+function edgeall(name, kind, size, what, es, recs, notes, i = 0, recs0, picks) = i >= len(es) ? [recs, notes]
+  : let(b = is_undef(recs0) ? recs : recs0, pk = !is_undef(picks) ? picks : [for (e = es) if (e[0] == "c" && e[1] == "edges" && len([for (x = e[2]) if (x[0] == "p" && len(erefs(x[1], recs)) > 0) 1]) == 0) let(q = nv(e[2], "near")) if (is_list(q) && len(q) == 3) q],
+      r0 = edge1(name, kind, size, es[i], recs, pk, b), pt = es[i][0] == "c" ? nv(es[i][2], "near") : undef, r = (is_list(r0) && is_list(pt) && len(pt) == 3) ? trimto(pt, r0, recs) : r0) edgeall(name, kind, size, what, es, is_list(r) ? r : recs, is_list(r) ? notes : concat(notes, [str(name, ": ", what, " left sharp (", r, ")")]), i + 1, b, pk);
 // one edges(...): the new records, or words for why not
-function edge1(name, kind, s, e, recs) =
+function edge1(name, kind, s, e, recs, picks, recs0) =
   (e[0] != "c" || e[1] != "edges") ? "not an edges(...)"
   : let(ea = [for (x = e[2]) if (x[0] == "p") x[1]], near = nv(e[2], "near"), args = [for (x = ea) if (len(erefs(x, recs)) > 0 || x[0] != "i") erefs(x, recs)],
       flags = [for (x = ea) for (q = ids(x)) if (isin(q, EFLAGS) && is_undef(recidx(q, recs))) q], lost = [for (g = args) for (r = g) if (is_undef(r[0]) || is_undef(recidx(r[0], recs))) r],
       flat0 = [for (g = args) len([for (r = g) if (!isflat(r[1])) 1]) == 0], whole0 = [for (g = args) len([for (r = g) if (!isside(r[1]) && r[1] != "") 1]) == 0],
       sw = len(args) == 2 && whole0[0] && flat0[1], A = sw ? args[1] : args[0], B = sw ? args[0] : args[1])
     len([for (g = args) for (r = g) for (q = recs) if (q[0] == r[0] && len([for (m = q[6]) if (m[2] == 3) 1]) > 0) 1]) > 0 ? "beside a drafted side"
-    : len(args) == 0 ? (is_list(near) && len(near) == 3 ? nearedge(name, kind, s, near, flags, recs) : "an edge picked only by near: a point")
+    : len(args) == 0 ? (is_list(near) && len(near) == 3 ? nearedge(name, kind, s, near, flags, recs, picks, recs0) : "an edge picked only by near: a point")
     : len(lost) > 0 ? (is_undef(lost[0][0]) ? "a name in its edges can't be followed" : str("no feature called ", lost[0][0]))
     : (isin("vertical", flags) && !is_undef(near) == false && len(args) == 1 && len(flags) == 1) ? edgevert(kind, s, A, recs)
     : (len([for (f = flags) if (f != "convex" && f != "concave") 1]) > 0) ? str("edges picked by ", flags[0])
@@ -836,20 +864,98 @@ function cornerof(r, q) = [for (P = loops_of(r)) let(n = len(P)) for (i = [0 : n
 function isinside(r, q) = let(C = cornerof(r, q)) !is_undef(C) && cross(C[1] - C[0], C[2] - C[1]) < 0;
 // an inside corner along one extrude: fill it. C: the outline's point before, at and after the corner
 function fillcorner(name, kind, s, r, C, recs) = let(th = corner_th(C[1], C[0], C[2]), d = kind == 1 ? s / tan(th) : s, A = corner_pts(C[1], C[0], C[2], d), k = len(A) - 1, in = u2(u2(C[0] - C[1]) + u2(C[2] - C[1])), P = kind == 1 ? A : [A[0], A[k]],
-    m = [for (z = [0.02, 0.5, 0.98]) for (f = [0.1, 0.9]) fromsk(r[3], C[1] + in * f * norm(P[floor(len(P) / 2)] - C[1]), r[4] + z * (r[5] - r[4]))])
+    m = [for (z = concat([0.02, 0.98], let(k = min(60, max(3, ceil((r[5] - r[4]) / 2)))) [for (i = [0 : k - 1]) (i + 0.5) / k])) for (f = [0.1, 0.9]) fromsk(r[3], C[1] + in * f * norm(P[floor(len(P) / 2)] - C[1]), r[4] + z * (r[5] - r[4]))])
   (th < 5 || th > 85) ? "where two sides nearly run on" : (d > norm(C[0] - C[1]) || d > norm(C[2] - C[1])) ? "it is larger than the side beside it"
   : (len(r[6]) > 0 || len(r[11]) > 0) ? "beside an end that is already rounded"
   : len([for (q = recs) if (q[0] != r[0]) for (p = m) if (q[1] == "add" ? inrec(q, p) : q[1] == "cut" ? incut(q, p) : rkind(q) != 1) 1]) > 0 ? "another feature shares that corner"
   : concat(recs, [rec(name, "add", ["pp", concat([C[1] - in * 0.01, P[0] + (C[1] - in * 0.01 - C[1])], P, [P[len(P) - 1] - in * 0.01])], r[3], r[4], r[5], [], bbp(P))]);
 function incut(r, p) = let(z = (p - r[3][0]) * r[3][3]) z > r[4] && z < r[5] && (r[2][0] == "c" ? len([for (c = r[2][1]) if (norm(tosk(r[3], p) - c) < r[2][2] / 2) 1]) > 0 : r[2][0] != "sk" || inloops(r, tosk(r[3], p)));
 // one edge picked only by a point on it: an upright corner of one extrude, or a straight edge of one of its ends. Anything less plain is left sharp
-function nearedge(name, kind, s, p, flags, recs) = let(no = "an edge picked only by near: a point",
+function nearplain(name, kind, s, p, flags, recs) = let(no = "an edge picked only by near: a point",
     H = [for (r = recs) if (r[1] == "add" || r[1] == "cut") let(z = (p - r[3][0]) * r[3][3], q = tosk(r[3], p)) if (z > r[4] - 0.01 && z < r[5] + 0.01) let(L = loops_of(r), d = is_undef(L) ? [0] : [for (P = L) for (i = [0 : len(P) - 1]) segdist(q, P[i], P[(i + 1) % len(P)])]) if (min(d) < 0.01) [r, z, q, L]])
   (len(H) != 1 || H[0][0][1] != "add" || is_undef(H[0][3])) ? no
   : let(r = H[0][0], z = H[0][1], q = H[0][2], c = [for (P = H[0][3]) let(n = len(P)) for (i = [0 : n - 1]) if (norm(P[i] - q) < 0.01) [P[(i + n - 1) % n], P[i], P[(i + 1) % n]]], ends = abs(z - r[4]) < 0.01 ? -1 : abs(z - r[5]) < 0.01 ? 1 : 0)
     (len(c) == 1 && ends == 0 && cross(c[0][1] - c[0][0], c[0][2] - c[0][1]) < 0) ? fillcorner(name, kind, s, r, c[0], recs)
     : (len(c) == 1 && ends == 0) ? (let(f = segface(r, c[0][0], c[0][1]), g = segface(r, c[0][1], c[0][2])) pair1(name, kind, s, r[0], dirframe(f[2], f[1]), r[0], dirframe(g[2], g[1]), undef, flags, recs))
     : (len(c) == 0 && ends != 0) ? pair1(name, kind, s, r[0], ends > 0 ? dirframe(r[3][3], r[3][0] + r[3][3] * r[5]) : dirframe(-r[3][3], r[3][0] + r[3][3] * r[4]), r[0], 0, p, flags, recs) : no;
+function nearedge(name, kind, s, p, flags, recs, picks, recs0) = let(q = nearplain(name, kind, s, p, flags, recs)) !is_string(q) ? q
+  : let(a = nearchain(name, kind, s, p, flags, recs, picks, recs0)) !is_undef(a) ? a : let(b = nearcross(name, kind, s, p, recs, recs0)) !is_undef(b) ? b : q;
+// To round an edge picked by a point, first find where that edge is really there: it stops where a cut crosses it or another solid covers it,
+// and the kernel stops with it. These work on the records as they were before this fillet.
+// a record as polygons [points or circle, box], or undef for one that can't be tested by a point
+function shapeof(r) = r[1] == "rev" ? [undef, [], []] : (r[1] != "add" && r[1] != "cut") ? undef : let(t = r[2][0], c = t == "sk" ? COMPS[r[2][1]] : t == "t" ? comp(r[2][1], SK[r[2][2]][2]) : t == "pp" ? pnode(r[2][1]) : ["u"])
+  t == "c" ? [undef, [for (q = r[2][1]) [q - [1, 1] * r[2][2] / 2, q + [1, 1] * r[2][2] / 2]], []] : c[0] == "u" ? undef : let(Q = polys(c)) [c, [for (P = Q) bbp(P)], Q];
+function within(m, x) = m[0][1] == "rev" ? inrec(m[0], x) : let(r = m[0], z = (x - r[3][0]) * r[3][3]) z > r[4] && z < r[5]
+  && (is_undef(m[1][0]) ? (let(q = tosk(r[3], x)) len([for (c = r[2][1]) if (norm(q - c) < r[2][2] / 2) 1]) > 0) : memb(m[1][0], tosk(r[3], x)));
+// the records that reach a box, each with its shape, or undef when one of them can't be tested
+function reaching(recs, box) = let(M = [for (i = [0 : 1 : len(recs) - 1]) let(b = truebox(recs[i])) if (is_undef(b) || boxmeet(b, box)) [recs[i], shapeof(recs[i]), i]])
+  (len([for (m = M) if (is_undef(m[1])) 1]) > 0 || len([for (m = M) each m[1][1]]) > 200) ? undef : M;
+function lasthit(M, x) = let(H = [for (m = M) if (within(m, x)) m[0]]) len(H) == 0 ? undef : H[len(H) - 1];
+function solidat(M, x) = let(h = lasthit(M, x)) !is_undef(h) && h[1] != "cut";
+NIP = 0.05;
+// is there an edge at x between a face that looks along n1 and one that looks along n2?
+function edgeat(M, x, n1, n2) = let(a = NIP * n1, b = NIP * n2) solidat(M, x - a - b) && !solidat(M, x - a + b) && !solidat(M, x + a - b);
+// the same for an inside edge, along the floor of a pocket: n1 and n2 look out of the cutter
+function edgein(M, x, n1, n2) = let(a = NIP * n1, b = NIP * n2) !solidat(M, x - a - b) && solidat(M, x - a + b) && solidat(M, x + a - b);
+// the line from a to b in pieces [from, to, is the edge there], as parts of its length. It is tried on both sides of every place where the
+// box of a shape begins or ends, so a narrow slot isn't missed, and at least every 2 mm.
+function pieces(M, a, b, n1, n2, inner = false) = let(d = b - a, L = norm(d), k = ceil(L / 2),
+    T = uniq(qs(concat([0, 1], [for (i = [1 : 1 : k - 1]) i / k], [for (m = M) let(f = m[0][3], u = [d * f[1], d * f[2], d * f[3]], o = [(a - f[0]) * f[1], (a - f[0]) * f[2], (a - f[0]) * f[3]])
+      each concat([for (z = [m[0][4], m[0][5]]) if (abs(u[2]) > 1e-6 * L) (z - o[2]) / u[2]], [for (q = m[1][1]) for (e = q) for (j = [0, 1]) if (abs(u[j]) > 1e-6 * L) (e[j] - o[j]) / u[j]])]))),
+    V = [for (t = T) if (t >= 0 && t <= 1) t])
+  [for (i = [0 : 1 : len(V) - 2]) if ((V[i + 1] - V[i]) * L > min(0.01, L / 2)) [V[i], V[i + 1], let(x = a + d * (V[i] + V[i + 1]) / 2) inner ? edgein(M, x, n1, n2) : edgeat(M, x, n1, n2)]];
+// one number for each stretch of edge without a break, 0 where there is none. G: [is it there, does it start at a sharp corner]
+function stretches(G, i = 0, k = 0, acc = []) = i >= len(G) ? acc : let(new = G[i][0] && (i == 0 || !G[i - 1][0] || G[i][1]), n = new ? k + 1 : k) stretches(G, i + 1, n, concat(acc, [G[i][0] ? n : 0]));
+// does another outline in that plane run smoothly on from this one? Then the kernel goes on along it, and this reader would not
+function runson(M, r, P, x) = len([for (m = M) let(o = m[0]) if (m[2] != r && sameaxis(o[3], x[0]) && (o[1] == "add" ? min(abs((x[1] - o[3][0]) * o[3][3] - o[4]), abs((x[1] - o[3][0]) * o[3][3] - o[5])) < 0.01
+      : (let(z = (x[1] - o[3][0]) * o[3][3]) z > o[4] - 0.01 && z < o[5] + 0.01)))
+    for (Q = o[1] == "rev" ? [] : is_undef(m[1][0]) ? [for (c = o[2][1]) circ_pts(c, o[2][2] / 2)] : m[1][2]) let(W = [for (q = Q) tosk(x[0], fromsk(o[3], q))]) for (j = [0 : len(W) - 1]) let(c = W[j], d = W[(j + 1) % len(W)]) if (norm(d - c) > 1e-4)
+      for (i = [0 : len(P) - 1]) let(a = P[i], b = P[(i + 1) % len(P)]) if (abs(cross(u2(b - a), u2(d - c))) < SHARP && min(segdist(a, c, d), segdist(b, c, d), segdist(c, a, b), segdist(d, a, b)) < 0.02) 1]) > 0;
+function onloop(L, q) = [for (P = L) for (i = [0 : len(P) - 1]) if (segdist(q, P[i], P[(i + 1) % len(P)]) < 0.01) [P, i]];
+// A point on the outline of a flat end. The kernel rounds on along every edge that runs smoothly from that one. Here the whole rim of the
+// extrude or cut is rounded, and the stretches of it that none of this fillet's points picked are then put back sharp.
+function nearchain(name, kind, s, p, flags, recs, picks, recs0) = let(
+    H = [for (k = [0 : 1 : len(recs0) - 1]) let(r = recs0[k]) if ((r[1] == "add" || r[1] == "cut") && r[2][0] == "sk") let(z = (p - r[3][0]) * r[3][3]) if (abs(z - r[4]) < 0.01 || abs(z - r[5]) < 0.01) let(L = loops_of(r)) if (!is_undef(L)) let(o = onloop(L, tosk(r[3], p))) if (len(o) > 0) [r, z, o[0][0], k]])
+  len(H) != 1 ? undef : let(r = H[0][0], z = H[0][1], P = H[0][2], k = H[0][3], way = abs(z - r[5]) < 0.01 ? 1 : -1, n1 = r[3][3] * way, add = r[1] == "add", now = recs[recidx(r[0], recs)], rim = [z, way, kind, s])
+  (len(r[11]) > 0 || len(r[6]) > 0 || (add && isin("concave", flags)) || (!add && isin("convex", flags) == false && isin("concave", flags))) ? undef
+  : isin(rim, now[6]) ? recs   // an earlier point of this fillet did it
+  : let(M = reaching(recs0, wbox(r[3], z - 1, z + 1, bbp(P)))) (is_undef(M) || runson(M, k, P, [r[3], p])) ? undef
+  : let(n = len(P), V = corners(P), S0 = [for (i = [0 : n - 1]) if (V[i][2]) i], i0 = len(S0) > 0 ? S0[0] : 0,
+      G = [for (j = [0 : n - 1]) let(i = (i0 + j) % n, a = P[i], b = P[(i + 1) % n], f = segface(r, a, b), A = fromsk(r[3], a, z), B = fromsk(r[3], b, z), W = pieces(M, A, B, n1, f[2]))
+        for (w = [0 : 1 : len(W) - 1]) [W[w][2], w == 0 && V[i][2], A + (B - A) * W[w][0], A + (B - A) * W[w][1], f[2]]],
+      N0 = stretches(G), top = max(N0), N = (len(S0) == 0 && min(N0) == 0 && N0[0] > 0 && N0[len(N0) - 1] > 0) ? [for (x = N0) x == top ? N0[0] : x] : N0,
+      hit = [for (q = picks) each [for (g = [0 : len(G) - 1]) if (N[g] > 0 && segdist(q, G[g][2], G[g][3]) < 0.01) N[g]]],
+      m = len(G), off = [for (x = N) x > 0 && !isin(x, hit)], prv = function(g) (g + m - 1) % m, nxt = function(g) (g + 1) % m,
+      // a sharp stretch that meets a rounded one at a corner, with no gap between them: neither way of drawing it is right
+      meet = [for (g = [0 : m - 1]) if (off[g] && ((N[prv(g)] > 0 && !off[prv(g)]) || (N[nxt(g)] > 0 && !off[nxt(g)]))) 1],
+      flat = function(x) tosk(r[3], x), stay = function(a, b) [flat(a), flat(b), z, way, s],
+      // each sharp piece, and half of the gap beside it, so that the piece put back ends in the open
+      stays = [for (g = [0 : m - 1]) let(a = G[g][2], b = G[g][3], c = (a + b) / 2) each off[g] ? [stay(a, b)] : N[g] > 0 ? [] : concat(off[prv(g)] ? [stay(a, c)] : [], off[nxt(g)] ? [stay(c, b)] : [])],
+      // material there that rounding this record does not reach
+      more = [for (g = [0 : len(G) - 1]) if (N[g] > 0) let(x = (G[g][2] + G[g][3]) / 2 - NIP * (n1 + G[g][4])) for (q = M) if (q[0][1] != "cut" && (add ? q[2] != k : q[2] > k) && within(q, x)) 1])
+    (len(hit) == 0 || len(meet) > 0 || len(more) > 0) ? undef
+    : add ? upd_named(upd_named(recs, r[0], 6, [rim]), r[0], 12, stays)
+    : let(F = [for (a = recs) if (a[1] == "add" && sameaxis(a[3], r[3])) for (e = [[a[4], -1], [a[5], 1]]) if (e[1] * (a[3][3] * n1) > 0 && abs((fromsk(a[3], [0, 0], e[0]) - p) * a[3][3]) < 0.01) [a, dirframe(n1, p)]])
+      len(F) == 0 ? undef : let(q = edgerim(name, kind, s, [[F[0][0][0], "front"]], [F[0][1]], [[r[0], "sides"]], flags, recs)) is_string(q) ? undef : upd_named(q, r[0], 12, stays);
+function upd_named(recs, nm, k, more) = [for (r = recs) r[0] == nm ? upd(r, k, concat(r[k], more)) : r];
+// A point on the edge where the side of a cut crosses the flat end of an extrude, running across that end (a slot through a face): one
+// straight edge, as far as it goes without a break
+function nearcross(name, kind, s, p, recs, recs0) = let(
+    C = [for (r = recs0) if (r[1] == "cut" && r[2][0] == "sk") let(z = (p - r[3][0]) * r[3][3]) if (z > r[4] - 0.01 && z < r[5] + 0.01) let(L = loops_of(r)) if (!is_undef(L)) let(o = onloop(L, tosk(r[3], p))) if (len(o) > 0) [r, o[0]]])
+  len(C) != 1 ? undef : let(c = C[0][0], P = C[0][1][0], i = C[0][1][1], f = segface(c, P[i], P[(i + 1) % len(P)]), n2 = f[2], ax = c[3][3],
+    F = [for (a = recs0) if (a[1] == "add" && abs(a[3][3] * ax) < 0.001 && abs(a[3][3] * n2) < 0.001) for (e = [[a[4], -1], [a[5], 1]])
+         if (abs((fromsk(a[3], [0, 0], e[0]) - p) * a[3][3]) < 0.01 && inloops(a, tosk(a[3], p - a[3][3] * e[1] * 0.02 - n2 * 0.02))) [a, a[3][3] * e[1]]])
+  len(F) != 1 ? undef : let(a = F[0][0], n1 = F[0][1], o = p - ax * ((p - c[3][0]) * ax),
+    lo = max(c[4], min(far(a[10], ax), -far(a[10], -ax)) - 0.01 - c[3][0] * ax), hi = min(c[5], far(a[10], ax) + 0.01 - c[3][0] * ax), A = o + ax * lo, B = o + ax * hi, at = (p - A) * ax / (hi - lo),
+    M = reaching(recs0, [[for (j = [0 : 2]) min(A[j], B[j]) - 1], [for (j = [0 : 2]) max(A[j], B[j]) + 1]]))
+  is_undef(M) ? undef : let(W = pieces(M, A, B, n1, n2), N = stretches([for (w = W) [w[2], false]]), h = [for (w = [0 : 1 : len(W) - 1]) if (N[w] > 0 && at > W[w][0] - 1e-4 && at < W[w][1] + 1e-4) N[w]])
+  len(h) == 0 ? undef : let(I = [for (w = [0 : len(W) - 1]) if (N[w] == h[0]) w], w0 = I[0], w1 = I[len(I) - 1],
+    t0 = w0 == 0 ? 0 : (W[w0 - 1][0] + W[w0 - 1][1]) / 2, t1 = w1 == len(W) - 1 ? 1 : (W[w1 + 1][0] + W[w1 + 1][1]) / 2,   // ends in the gap beside it
+    more = [for (w = I) let(x = A + (B - A) * (W[w][0] + W[w][1]) / 2 - NIP * (n1 + n2)) for (m = M) if (m[0][1] != "cut" && m[0][0] != a[0] && within(m, x)) 1],
+    // an outline in that face that leaves this edge smoothly: the kernel would go on along it
+    on = [for (m = M) if (m[0][1] == "cut" && abs(m[0][3][3] * n1) > 0.9999) for (Q = m[1][2]) for (j = [0 : len(Q) - 1]) let(u = fromsk(m[0][3], Q[j]), v = fromsk(m[0][3], Q[(j + 1) % len(Q)]), d = v - u) if (norm(d) > 1e-4 && abs(d * ax) / norm(d) > 0.9659)
+      let(g = function(x) norm((x - A) - ax * ((x - A) * ax) - n1 * ((x - A) * n1))) if (min(g(u), g(v)) < 0.02) 1])
+  (len(more) > 0 || len(on) > 0) ? undef : upd_named(recs, a[0], 11, [[[o, n1, n2, ax], kind, s, lo + t0 * (hi - lo), lo + t1 * (hi - lo)]]);
 // vertical edges of an upright feature: round the corners of its outline
 function edgevert(kind, s, A, recs) = let(nm = [for (r = A) r[0]], bare = len([for (r = A) if (!isside(r[1])) 1]) > 0, src = [for (r = recs) if (isin(r[0], nm)) r],
     others = [for (r = recs) if (!isin(r[0], nm) && r[2][0] != "c" && r[2][0] != "k" && r[2][0] != "kk" && !(len(src) == 1 && inside_xy(truebox(r), src[0][10], s))) 1], T = [for (r = src) (r[2][0] == "sk" && abs(r[3][3][2]) > 0.999 && (r[1] == "cut" || (r[1] == "add" && len(others) == 0))) ? roundnode(sktree(r[2][1]), s, SK[r[2][1]][2], kind) : undef])
@@ -1060,6 +1166,16 @@ module slab(r, grow) {
     }
   }
 }
+// a slab, and the stretches of its rounded rims that stay sharp put back
+module stay(r, grow) { multmatrix(mat(r[3])) for (e = r[12]) { d = u2(e[1] - e[0]); t = e[4] + 0.01; in = [-d[1], d[0]] * t * -grow; o = 0.01 * grow * [-d[1], d[0]];
+  translate([0, 0, e[3] > 0 ? e[2] - t : e[2] - 1]) linear_extrude(t + 1) { polygon([e[0] + o, e[1] + o, e[1] + in, e[0] + in]);
+    // fill the fan between this piece and the one that goes on from it
+    for (f = r[12]) if (f != e && norm(f[0] - e[1]) < 1e-4) { g = u2(f[1] - f[0]); if (d * g > -0.9) { im = [-g[1], g[0]] * t * -grow; polygon([e[1], e[1] + in, e[1] + (in + im) / (1 + d * g), e[1] + im]); } } } } }
+module slabs(r, grow) {
+  if (len(r[12]) == 0) slab(r, grow);
+  else if (grow < 0) { slab(r, grow); intersection() { slab(upd(r, 6, []), grow); stay(r, grow); } }
+  else { slab(upd(r, 6, []), grow); difference() { slab(r, grow); stay(r, grow); } }
+}
 // A part turn starts in the sketch's plane and goes toward the side the sketch faces (checked against the kernel on xy, xz and yz, both axes).
 module revolved(r, e = 0) {
   fr = r[3]; ax = r[9][0]; at = r[9][1]; u = fr[1]; v = fr[2]; n = fr[3]; o = fr[0];
@@ -1087,7 +1203,7 @@ module bodyi(i) { if (len(BUR[i]) == 0) body(RD[i]);
   else intersection() { body(upd(RD[i], 6, [])); for (z = BUR[i]) body(upd(RD[i], 2, ["un", R[i][2], i, z])); } }
 module body(r) {
   if (r[1] == "addv") vnfs(r); else
-  if (r[1] == "add") { if (len(r[11]) > 0) difference() { slab(r, -1); for (w = r[11]) wedge(w); } else slab(r, -1); }
+  if (r[1] == "add") { if (len(r[11]) > 0) difference() { slabs(r, -1); for (w = r[11]) wedge(w); } else slabs(r, -1); }
   else if (r[1] == "flare") difference() { intersection() { slab(r, 1); multmatrix(mat(r[9][1])) translate([0, 0, -BIG]) linear_extrude(2 * BIG) prof([0, "", r[9][0]]); }
     multmatrix(mat(r[3])) translate([0, 0, r[4] - 1]) linear_extrude(r[5] - r[4] + 2) offset(delta = -0.01) prof(r); }
   else if (r[1] == "rev") revolved(r, len([for (s = R) if (rkind(s) == 1 && s[0] != r[0]) 1]) > 0 ? 0.001 * HAIR : 0);   // a hair larger, so that no film is left where it only touches another solid
@@ -1096,7 +1212,7 @@ module tool(r) {
   if (r[1] == "cutv") vnfs(r); else
   if (r[2][0] == "k") cones(r);
   else if (r[2][0] == "kk") multmatrix(mat(r[3])) for (q = r[2][1]) translate([q[0], q[1], r[4]]) cylinder(d1 = r[2][3], d2 = r[2][2], h = r[5] - r[4], $fn = seg(r[2][2] / 2));
-  else if (r[1] == "cut" || r[1] == "keep") { if (len(r[11]) > 0) difference() { slab(r, 1); for (w = r[11]) wedge(w); } else slab(r, 1); }
+  else if (r[1] == "cut" || r[1] == "keep") { if (len(r[11]) > 0) difference() { slabs(r, 1); for (w = r[11]) wedge(w); } else slabs(r, 1); }
   else if (r[1] == "revcut" || r[1] == "revkeep") revolved(r);
   else if (r[1] == "half") multmatrix(mat(r[3])) translate([-BIG, -BIG, r[4]]) cube([2 * BIG, 2 * BIG, r[5] - r[4]]);
 }

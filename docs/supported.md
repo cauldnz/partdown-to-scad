@@ -21,9 +21,10 @@ It reads Partdown 2 and 3, one part at a time.
 | `rib([p, q], on:, thickness:)` | yes |
 | `hole` on a face or a frame, with `depth`, `point`, `draft`, counterbore, countersink, rows, grids and rings of points | yes |
 | `thread: "M4"` on a hole | plain hole of the drill size, with a note |
-| `mirror`, `repeat`, `spin` of features | yes |
+| `mirror`, `repeat`, `spin` of features | yes. As in 3D Builds, a copy is rounded only if you copy its fillet too: `repeat(boss + soft, ...)` |
 | `fillet` and `chamfer` where a flat end meets the sides of an extrude, a cut or a hole; single straight edges; `vertical` | yes, as true slopes (a round is six flats) |
-| Rounding where two curved shapes meet, or edges picked only by a point | left sharp, with a note |
+| `fillet` and `chamfer` on an edge picked by `near:` a point, on the outline of a flat end or where a slot crosses a flat face | yes, only the stretch that the point lies on |
+| Rounding where two curved shapes meet, or a picked stretch that runs into another outline or a showing corner | left sharp, with a note |
 | `offset`, `move`, `delete` of faces, `sculpt`, `import`, `fill`, `lip`, `split`, `flange`, `skin`, lattices, cuts that `wrap` | error plate |
 | Assemblies, and parts that use another file | error plate |
 
@@ -31,7 +32,7 @@ It reads Partdown 2 and 3, one part at a time.
 
 | Not read | Write instead |
 | --- | --- |
-| A fillet where two curved shapes meet, or an edge picked only by `near:` a point | Leave it out, or build the flare into a `revolve` profile. The reader leaves such an edge sharp and says so |
+| A fillet where two curved shapes meet, or an edge picked by `near:` that runs into another outline or a showing corner | Leave it out, or build the flare into a `revolve` profile. The reader leaves such an edge sharp and says so |
 | `shell` later than the first extrude | Cut the inside out with its own sketch |
 | `offset(face, by:)` | An `extrude` or `cut` from a sketch on that face |
 | `fill`, `lip`, `split`, `flange` | A `revolve` for a dome, an `extrude` or `cut` for a lip or flange, `cut(above:)` to split |

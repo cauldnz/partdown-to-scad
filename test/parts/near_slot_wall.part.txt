@@ -1,0 +1,9 @@
+partdown 3
+part "Near slot wall" {
+  material "PETG"
+  sketch p on xz { o = rect(60 mm, 40 mm, center: [0, 20 mm]) }
+  plate = extrude(p, 10 mm)
+  sketch s on xy(25 mm) { o = rect(8 mm, 60 mm) }
+  slot = cut(s, depth: 30 mm)
+  soft = fillet(edges(near: [4 mm, -10 mm, 12 mm]), 1.5 mm)
+}

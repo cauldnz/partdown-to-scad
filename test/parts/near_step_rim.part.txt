@@ -1,0 +1,9 @@
+partdown 3
+part "Near step rim" {
+  material "PETG"
+  sketch p on xy { o = rect(60 mm, 40 mm) }
+  plate = extrude(p, 10 mm)
+  sketch q on xy(10 mm) { o = rect(30 mm, 40 mm, center: [-15 mm, 0], corner: 6 mm) }
+  step = extrude(q, 8 mm)
+  soft = fillet(edges(near: [-15 mm, 20 mm, 18 mm]), 2 mm)
+}

@@ -1,0 +1,10 @@
+partdown 3
+part "Mirror without edge" {
+  material "PETG"
+  sketch p on xy { o = rect(60 mm, 40 mm) }
+  plate = extrude(p, 10 mm)
+  soft = fillet(edges(plate.top, plate.right), 1.5 mm)
+  two = mirror(plate, across: yz(40 mm))
+  sketch q on xy { o = rect(50 mm, 14 mm, center: [40 mm, 0]) }
+  tab = extrude(q, 5 mm)
+}

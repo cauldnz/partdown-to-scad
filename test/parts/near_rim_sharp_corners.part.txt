@@ -1,0 +1,8 @@
+partdown 3
+// expect: note
+part "Near rim sharp corners" {
+  material "PETG"
+  sketch p on xy { o = polygon([[-30 mm, -20 mm], [30 mm, -20 mm], [30 mm, 20 mm], [-30 mm, 20 mm]], corner: [8 mm, 0, 8 mm, 0]) }
+  plate = extrude(p, 10 mm)
+  soft = fillet(edges(near: [0, -20 mm, 10 mm]), 2 mm)
+}
