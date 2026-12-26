@@ -25,18 +25,21 @@ This is a wider run over parts that aren't in this repo, because most are other 
 
 The bar: nothing drawn wrong without a note, nothing blank, and 90% right on the first paste.
 
+Last full run, 27 December 2026:
+
 | Set | Counted | Right | Plate | Note | Wrong | Blank |
 | --- | --- | --- | --- | --- | --- | --- |
-| Public parts the reader was tuned on | 105 | 102 | 2 | 1 | 0 | 0 |
-| Public parts held back | 132 | 125 | 6 | 1 | 0 | 0 |
-| MakerWorld models, rebuilt as Partdown | 91 | 80 | 2 | 9 | 0 | 0 |
-| Parts from real 3D Builds projects | 35 | 31 | 0 | 4 | 0 | 0 |
-| Earlier rounds | 26 | 26 | 0 | 0 | 0 | 0 |
-| All | 389 | 364 | 10 | 15 | 0 | 0 |
+| Public parts | 237 | 227 | 8 | 2 | 0 | 0 |
+| MakerWorld models, rebuilt as Partdown | 91 | 81 | 2 | 8 | 0 | 0 |
+| Real 3D Builds projects | 47 | 43 | 0 | 4 | 0 | 0 |
+| Earlier rounds | 12 | 11 | 0 | 0 | 1 | 0 |
+| All | 387 | 362 | 10 | 14 | 1 | 0 |
+
+The wrong one is off by 0.6 mm at one small spot ([#10](../../../issues/10)). Earlier runs missed it, because the check samples random points.
 
 What that number leaves out:
 
-- On the first look at the held-back parts, 115 of 132 were right, 7 wrong and 1 blank. The real faults were fixed afterwards, so that set is no longer a blind test.
+- 132 of the public parts were held back at first. On the first look, 115 of them were right, 7 wrong and 1 blank. The real faults were fixed afterwards, so they are no longer a blind test.
 - 44 more parts aren't counted, because 3D Builds can't build them on their own.
 - It only tests what those parts happen to use.
 - Drawing right isn't printing right. No part drawn by the reader has been printed yet.

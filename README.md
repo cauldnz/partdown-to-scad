@@ -24,7 +24,7 @@ If the reader meets something it can't draw, it draws a plate that names it. If 
 
 Extrudes, cuts, revolves, holes, lofts, sweeps, tubes, threads, gears, splines, lettering, copies, and rounded or beveled edges. The full list, and what to write instead of the rest, is in [docs/supported.md](docs/supported.md).
 
-On 389 test parts, 364 (94%) matched 3D Builds, 25 got a plate or a note, and none was wrong without a note. [docs/testing.md](docs/testing.md) says how that's measured and what the number leaves out.
+On 387 test parts, 362 (94%) matched 3D Builds and 24 got a plate or a note. One was slightly wrong without a note, by 0.6 mm at the foot of a tab ([#10](../../issues/10)). [docs/testing.md](docs/testing.md) says how that's measured and what the number leaves out.
 
 ## Asking Claude for parts that work
 

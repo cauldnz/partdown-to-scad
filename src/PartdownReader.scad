@@ -373,7 +373,7 @@ module poly_eo(L) { pts = [for (q = L) each q]; ofs = [for (i = 0, k = 0; i < le
 // A flat shape as polygons with their +, - and &: ["p", points, box, circle] ["eo", loops] ["+", list] ["-", a, b] ["&", a, b], or ["u"] when it can't be (letters, offset)
 function pnode(P, c) = ["p", P, bbp(P), c];
 function trp(p, m) = m[0] == "m" ? p + m[1] : m[0] == "r" ? rot2(p, m[1]) : m[1] == "y" ? [2 * m[2] - p[0], p[1]] : [p[0], 2 * m[2] - p[1]];
-function trn(c, m) = let(t = c[0]) t == "p" ? pnode([for (p = c[1]) trp(p, m)], is_undef(c[3]) ? undef : [trp(c[3][0], m), c[3][1]]) : t == "eo" ? ["eo", [for (q = c[1]) [for (p = q) trp(p, m)]]]
+function trn(c, m) = let(t = c[0]) t == "p" ? pnode([for (p = c[1]) trp(p, m)], is_undef(c[3]) ? undef : [trp(c[3][0], m), c[3][1]]) : t == "eo" ? ["eo", [for (q = c[1]) let(w = [for (p = q) trp(p, m)]) m[0] == "m" || m[0] == "r" ? w : [for (i = [len(w) - 1 : -1 : 0]) w[i]]]]
   : t == "+" ? ["+", [for (x = c[1]) trn(x, m)]] : t == "u" ? c : [t, trn(c[1], m), trn(c[2], m)];
 function comp(n, shapes) = let(t = n[0])
   t == "i" ? (let(f = fnd(n[1], shapes)) is_undef(f) ? ["u"] : comp(f[1], shapes))
@@ -398,22 +398,51 @@ function area2(P) = let(v = [for (i = [0 : len(P) - 1]) let(a = P[i], b = P[(i +
 function tidy(P0) = let(n0 = len(P0), P = [for (i = [0 : n0 - 1]) if (norm(P0[i] - P0[(i + n0 - 1) % n0]) > 1e-4) P0[i]], n = len(P))
   [for (i = [0 : n - 1]) let(a = P[(i + n - 1) % n], b = P[(i + 1) % n], c = P[i], d1 = u2(c - a), d2 = u2(b - c)) if (abs(cross(d1, d2)) > 1e-4 || d1 * d2 < 0) c];
 // the outline as loops with the inside on the left, or undef
-function loops(c) = c[0] == "u" ? undef : c[0] == "p" ? [tidy(area2(c[1]) < 0 ? [for (i = [len(c[1]) - 1 : -1 : 0]) c[1][i]] : c[1])]
-  : let(G = [for (P = polys(c)) for (i = [0 : len(P) - 1]) let(a = P[i], b = P[(i + 1) % len(P)]) if (norm(b - a) > 1e-4) [a, b, min(a[0], b[0]) - 1e-4, max(a[0], b[0]) + 1e-4, min(a[1], b[1]) - 1e-4, max(a[1], b[1]) + 1e-4]])
-    (len(G) == 0 || len(G) > EDGEMAX) ? undef : let(
-      pcs0 = [for (g = G) let(a = g[0], d = g[1] - a, L = norm(d), nn = [-d[1], d[0]] / L * 2e-4,
-          ts0 = qs(concat([0, 1], [for (h = G) if (h[2] <= g[3] && h[3] >= g[2] && h[4] <= g[5] && h[5] >= g[4]) let(r = h[1] - h[0], den = cross(d, r), w = h[0] - a)
-              each abs(den) > 1e-7 * L * norm(r) ? (let(t = cross(w, r) / den, u = cross(w, d) / den) (t > 0 && t < 1 && u > -1e-5 && u < 1 + 1e-5) ? [t] : [])
-                : abs(cross(d, w)) < 1e-4 * L ? [for (t = [w * d / L / L, (h[1] - a) * d / L / L]) if (t > 0 && t < 1) t] : []])),
-          ts = [for (i = [0 : len(ts0) - 1]) if (i == 0 || (ts0[i] - ts0[i - 1]) * L > 1e-4) ts0[i]])
-        for (i = [0 : 1 : len(ts) - 2]) let(p = a + d * ts[i], q = a + d * ts[i + 1], m = (p + q) / 2, il = memb(c, m + nn), ir = memb(c, m - nn)) if (il != ir) il ? [p, q] : [q, p]],
-      pcs = [for (i = [0 : 1 : len(pcs0) - 1]) if (len([for (j = [0 : 1 : i - 1]) if (norm(pcs0[j][0] - pcs0[i][0]) + norm(pcs0[j][1] - pcs0[i][1]) < 1e-3) 1]) == 0) pcs0[i]],
-      nxt = [for (i = [0 : 1 : len(pcs) - 1]) [for (j = [0 : len(pcs) - 1]) if (norm(pcs[j][0] - pcs[i][1]) < 1e-3) j][0]])
+function loops(c) = c[0] == "u" ? undef : c[0] == "eo" ? [for (P = c[1]) tidy(P)] : c[0] == "p" ? [tidy(area2(c[1]) < 0 ? [for (i = [len(c[1]) - 1 : -1 : 0]) c[1][i]] : c[1])]
+  : let(Q = polys(c), G = [for (P = Q) [for (i = [0 : len(P) - 1]) let(a = P[i], b = P[(i + 1) % len(P)]) if (norm(b - a) > 1e-4) [a, b, min(a[0], b[0]) - 1e-4, max(a[0], b[0]) + 1e-4, min(a[1], b[1]) - 1e-4, max(a[1], b[1]) + 1e-4]]],
+      B = [for (P = Q) let(b = bbp(P)) [undef, undef, b[0][0] - 1e-4, b[1][0] + 1e-4, b[0][1] - 1e-4, b[1][1] + 1e-4]], count = len([for (g = G) each g]))
+    (count == 0 || count > EDGEMAX) ? undef : let(
+      pcs0 = [for (k = [0 : len(G) - 1]) let(E = G[k], n = len(E), mine = [for (j = [0 : len(G) - 1]) if (overlap(B[k], B[j])) j],
+          X = [for (i = [0 : 1 : n - 1]) crossings(E[i], [for (j = mine) if (overlap(E[i], B[j])) for (h = [0 : 1 : len(G[j]) - 1]) if (overlap(E[i], G[j][h])) [G[j][h], j == k && (h == i || h == (i + 1) % n || h == (i + n - 1) % n)]])])
+        each [for (i = 0, W = n > 0 ? edgepieces(c, E[0], X[0], undef) : undef; i < n; i = i + 1, W = i < n ? edgepieces(c, E[i], X[i], X[i - 1][2] || X[i - 1][3] ? undef : W[1]) : undef) each W[0]]],
+      // pieces that lie on each other come from edges that run along one another
+      pcs = [for (i = [0 : 1 : len(pcs0) - 1]) if (!pcs0[i][2] || len([for (j = [0 : 1 : i - 1]) if (pcs0[j][2] && norm(pcs0[j][0] - pcs0[i][0]) + norm(pcs0[j][1] - pcs0[i][1]) < 1e-3) 1]) == 0) pcs0[i]], m = len(pcs),
+      nxt = [for (i = [0 : 1 : m - 1]) let(e = pcs[i][1], x0 = e[0] - 1e-3, x1 = e[0] + 1e-3) (i + 1 < m && norm(pcs[i + 1][0] - e) < 1e-3) ? i + 1 : (i > 0 && norm(pcs[i - 1][0] - e) < 1e-3) ? i - 1
+        : [for (j = [0 : m - 1]) if (pcs[j][0][0] > x0 && pcs[j][0][0] < x1 && norm(pcs[j][0] - e) < 1e-3) j][0]])
     (len(pcs) == 0 || isin(undef, nxt)) ? undef : [for (l = loopw(pcs, nxt, [for (i = [0 : len(pcs) - 1]) i])) if (len(l) > 2) tidy(l)];
+function overlap(g, h) = h[2] <= g[3] && h[3] >= g[2] && h[4] <= g[5] && h[5] >= g[4];
+// where an edge is crossed: [parts of its length, crossed at its start, at its end, does another edge run along it]. H: [edge, is it a neighbour on the same outline]
+function crossings(g, H) = let(a = g[0], d = g[1] - a, L = norm(d), T = [for (q = H) let(h = q[0], r = h[1] - h[0], den = cross(d, r), w = h[0] - a)
+      if (h != g) each abs(den) > 1e-7 * L * norm(r) ? (let(t = cross(w, r) / den, u = cross(w, d) / den) (t > -1e-5 && t < 1 + 1e-5 && u > -1e-5 && u < 1 + 1e-5) ? [[t, 0, q[1]]] : [])
+        : abs(cross(d, w)) < 1e-4 * L ? [for (t = [w * d / L / L, (h[1] - a) * d / L / L]) [t, q[1] ? 0 : 1, q[1]]] : []])
+  [uniq2(qs(concat([0, 1], [for (t = T) if (t[0] > 0 && t[0] < 1) t[0]])), L), len([for (t = T) if (!t[2] && abs(t[0]) < 2e-5) 1]) > 0, len([for (t = T) if (!t[2] && abs(t[0] - 1) < 2e-5) 1]) > 0, len([for (t = T) if (t[1] == 1) 1]) > 0];
+function uniq2(t, L) = [for (i = [0 : len(t) - 1]) if (i == 0 || (t[i] - t[i - 1]) * L > 1e-4) t[i]];
+// the pieces of one edge that are on the outline, inside on the left, and whether its last piece has [inside on its left, on its right].
+// was: the same for the edge before it, when nothing crosses between them, so that most edges need no test at all
+function edgepieces(c, g, x, was) = let(a = g[0], d = g[1] - a, nn = [-d[1], d[0]] / norm(d) * 2e-4, ts = x[0], n = len(ts) - 1,
+    S = [for (i = [0 : 1 : n - 1]) (i == 0 && !is_undef(was) && !x[1] && !x[3]) ? was : let(m = a + d * (ts[i] + ts[i + 1]) / 2) [memb(c, m + nn), memb(c, m - nn)]])
+  [[for (i = [0 : 1 : n - 1]) if (S[i][0] != S[i][1]) let(p = a + d * ts[i], q = a + d * ts[i + 1]) S[i][0] ? [p, q, x[3]] : [q, p, x[3]]], S[n - 1]];
 function loopw(pcs, nxt, left, acc = []) = len(left) == 0 ? acc : let(s = left[0], w = [for (i = s, k = 0; (k == 0 || i != s) && k <= len(pcs); k = k + 1, i = nxt[i]) i])
   loopw(pcs, nxt, [for (i = left) if (!isin(i, w)) i], concat(acc, [[for (i = w) pcs[i][0]]]));
 // a corner as [turn > 0 for one that points out, length of the edge after it, is it sharp]
 function corners(P) = let(n = len(P)) [for (i = [0 : n - 1]) let(d1 = u2(P[i] - P[(i + n - 1) % n]), d2 = u2(P[(i + 1) % n] - P[i]), x = cross(d1, d2)) [x, norm(P[(i + 1) % n] - P[i]), abs(x) > SHARP || d1 * d2 < 0]];
+// Rounds every corner of an outline, also where a side is a curve: the circle that touches both sides has its centre where the two sides, each
+// moved over by r, cross. A loop of the outline comes back with the arcs in it, or undef when a circle doesn't fit between its neighbours.
+function moveover(W, g) = let(n = len(W), N = [for (i = [0 : 1 : n - 2]) let(d = u2(W[i + 1] - W[i])) [-d[1], d[0]]]) [for (i = [0 : n - 1]) W[i] + g * (i == 0 ? N[0] : i == n - 1 ? N[n - 2] : (N[i - 1] + N[i]) / (1 + N[i - 1] * N[i]))];
+function firstcross(A, B) = let(H = [for (j = [0 : 1 : len(A) - 2]) let(a = A[j], d = A[j + 1] - a, x0 = min(a[0], A[j + 1][0]) - 1e-6, x1 = max(a[0], A[j + 1][0]) + 1e-6, y0 = min(a[1], A[j + 1][1]) - 1e-6, y1 = max(a[1], A[j + 1][1]) + 1e-6)
+    for (k = [0 : 1 : len(B) - 2]) let(b = B[k], c = B[k + 1]) if (max(b[0], c[0]) >= x0 && min(b[0], c[0]) <= x1 && max(b[1], c[1]) >= y0 && min(b[1], c[1]) <= y1)
+      let(e = c - b, den = cross(d, e)) if (abs(den) > 1e-9) let(t = cross(b - a, e) / den, u = cross(b - a, d) / den) if (t > -1e-6 && t < 1 + 1e-6 && u > -1e-6 && u < 1 + 1e-6) [j + k, j + t, k + u, a + d * t]], m = min([for (h = H) h[0]]))
+  len(H) == 0 ? undef : [for (h = H) if (h[0] == m) h][0];
+function foot(q, a, b) = a + (b - a) * max(0, min(1, (q - a) * (b - a) / ((b - a) * (b - a))));
+function roundloop_pts(P, V, r) = let(n = len(P), S = [for (i = [0 : n - 1]) if (V[i][2]) i], m = len(S)) m == 0 ? P
+  : let(T = [for (c = [0 : m - 1]) let(i = S[c], nx = c == m - 1 ? S[0] + n : S[c + 1], pv = c == 0 ? S[m - 1] - n : S[c - 1], g = V[i][0] > 0 ? r : -r,
+        F = [for (j = [i : min(nx, i + 90)]) P[j % n]], B = [for (j = [i : -1 : max(pv, i - 90)]) P[(j + n) % n]], x = firstcross(moveover(B, -g), moveover(F, g)))
+        is_undef(x) ? undef : let(jb = min(len(B) - 2, floor(x[1])), jf = min(len(F) - 2, floor(x[2])), o = x[3], a = foot(o, B[jb], B[jb + 1]), b = foot(o, F[jf], F[jf + 1]),
+          pa = i - jb - norm(a - B[jb]) / norm(B[jb + 1] - B[jb]), pb = i + jf + norm(b - F[jf]) / norm(F[jf + 1] - F[jf]),
+          w0 = atan2(a[1] - o[1], a[0] - o[0]), dw = atan2(cross(a - o, b - o), (a - o) * (b - o)), k = max(2, ceil(abs(dw) * seg(r) / 360)))
+          (dw * g <= 0 || abs(norm(a - o) - r) > 1e-3 * r + 1e-4 || abs(norm(b - o) - r) > 1e-3 * r + 1e-4) ? undef : [pa, pb, [for (h = [0 : k]) h == 0 ? a : h == k ? b : o + r * [cos(w0 + dw * h / k), sin(w0 + dw * h / k)]]]])
+    isin(undef, T) || len([for (c = [0 : m - 1]) if (T[c][1] > (c == m - 1 ? T[0][0] + n : T[c + 1][0]) + 1e-6) 1]) > 0 ? undef
+    : [for (c = [0 : m - 1]) let(to = c == m - 1 ? T[0][0] + n : T[c + 1][0]) each concat(T[c][2], [for (j = [ceil(T[c][1] + 1e-6) : 1 : floor(to - 1e-6)]) P[j % n]])];
 // round(shape, r), or cut its corners (kind 2). A corner whose sides are too short gets a smaller radius, and thin parts stay, as in the kernel.
 function roundnode(tree, r, shapes, kind = 1) = let(c = comp(tree, shapes), L = loops(c))
   r <= 0 ? tree : is_undef(L) ? (kind == 1 ? ["rnd0", tree, r] : undef)
@@ -426,6 +455,7 @@ function roundnode(tree, r, shapes, kind = 1) = let(c = comp(tree, shapes), L = 
       cp = function(v) kind == 1 ? corner_pts(v[0], v[1], v[2], v[3]) : v[3] <= 0 ? [v[0]] : [v[0] + u2(v[1] - v[0]) * v[3], v[0] + u2(v[2] - v[0]) * v[3]])
     !anyc ? ["eo", [for (k = K) [for (v = k) each cp(v)]]]
     : kind == 2 ? undef
+    : let(tight = len([for (k = K) for (v = k) if (!v[4] && v[6] > 0 && v[3] < v[6] * 0.9999) 1]) > 0, Z = tight ? [undef] : [for (P = L) roundloop_pts(P, corners(P), r)]) !isin(undef, Z) ? ["eo", Z]
     : ["rnd", tree, [for (k = K) for (v = k) if (!v[4] && v[3] > 0 && !v[5]) let(q = cp(v), o = v[0] - u2(u2(v[1] - v[0]) + u2(v[2] - v[0])) * 0.01) concat([o], q)],
         [for (k = K) for (v = k) if (!v[4] && v[3] > 0 && v[5]) let(q = cp(v), o = v[0] - u2(u2(v[1] - v[0]) + u2(v[2] - v[0])) * 0.01) concat([o], q)],
         [for (k = K) for (v = k) if (v[4]) let(f = min(1, v[3] / v[6]), q = r * f) [v[0], min(3 * q, 1.3 * max(v[6] * f, q * 0.5)), v[5], q]], r];   // two rounds that share a short side both shrink
@@ -1152,9 +1182,31 @@ module ramp_up(r, inside, ea, eb, h) {
   else difference() { linear_extrude(h) flat2(r, ea);
     scale([1, 1, h / (ea - eb)]) roof(method = "voronoi") offset(delta = -eb) difference() { offset(delta = ea + 5) prof(r); prof(r); } }
 }
+// Most slabs with a rounded, beveled or drafted rim are one skin over a stack of rings: every ring is the outline with its points moved in or
+// out. roof() gives the same shape but is slow, so it is kept for outlines where a moved side would vanish or run into another one.
+function vdirs(P) = let(n = len(P), N = [for (i = [0 : n - 1]) let(d = u2(P[(i + 1) % n] - P[i])) [-d[1], d[0]]]) [for (i = [0 : n - 1]) let(a = N[(i + n - 1) % n], b = N[i], c = a * b) c < -0.9 ? undef : (a + b) / (1 + c)];
+function moved(P, D, e) = [for (i = [0 : len(P) - 1]) P[i] + D[i] * e];
+// can every outline be moved by e (toward its inside when e > 0)? No side may turn round, and no point may come nearer than e to any side
+function canmove(L, DD, e) = abs(e) < 1e-4 || (let(Q = [for (i = [0 : len(L) - 1]) moved(L[i], DD[i], e)], t = abs(e) - 1e-4 - abs(e) * 1e-3)
+  len([for (i = [0 : len(L) - 1]) let(P = L[i], q = Q[i], n = len(P)) for (j = [0 : n - 1]) if ((q[(j + 1) % n] - q[j]) * (P[(j + 1) % n] - P[j]) <= 0) 1]) == 0
+  && len([for (P = L) for (j = [0 : len(P) - 1]) let(a = P[j], b = P[(j + 1) % len(P)], x0 = min(a[0], b[0]) - t, x1 = max(a[0], b[0]) + t, y0 = min(a[1], b[1]) - t, y1 = max(a[1], b[1]) + t)
+      for (q = Q) for (v = q) if (v[0] > x0 && v[0] < x1 && v[1] > y0 && v[1] < y1 && segdist(v, a, b) < t) 1]) == 0);
+// [loops, their directions, rings as (height, how far the outline moves in)], or undef when the skin can't be used
+function skin(r, grow, zs) = (len(r[6]) == 0 || rims == "steps" || r[1] == "flare" || HAIR > 1 || !isin(r[2][0], ["sk", "t", "pp", "c"])) ? undef
+  : let(L = r[2][0] == "c" ? [for (c = r[2][1]) circ_pts(c, r[2][2] / 2)] : loops_of(r)) (is_undef(L) || len([for (P = L) each P]) > 600) ? undef
+  : let(out = [for (P = L) if (area2(P) > 0) 1], DD = [for (P = L) vdirs(P)], f = function(z) -grow * (inset(r[6], z) - inset(r[6], z, 1)),
+      B = [for (i = [0 : len(zs) - 2]) [f(zs[i] + 1e-6), f(zs[i + 1] - 1e-6)]], e = [for (b = B) each b])
+    (len(out) != 1 || len([for (D = DD) if (isin(undef, D)) 1]) > 0 || !canmove(L, DD, max(e)) || !canmove(L, DD, min(e))) ? undef
+    : [L, DD, concat([[zs[0], B[0][0]]], [for (i = [0 : len(B) - 1]) each concat([[zs[i + 1], B[i][1]]], i < len(B) - 1 && abs(B[i][1] - B[i + 1][0]) > 0.002 ? [[zs[i + 1], B[i + 1][0]]] : [])])];
+module stack(P, D, G) { n = len(P); m = len(G); polyhedron([for (g = G) each [for (q = moved(P, D, g[1])) [q[0], q[1], g[0]]]],
+  concat([[for (i = [0 : n - 1]) i]], [[for (i = [n - 1 : -1 : 0]) (m - 1) * n + i]], [for (k = [0 : m - 2]) for (i = [0 : n - 1]) let(j = (i + 1) % n, a = k * n, b = a + n) each [[a + i, b + i, b + j], [a + i, b + j, a + j]]]), convexity = 10); }
+module skinned(K) { G = K[2]; m = len(G); H = concat([[G[0][0] - 1, G[0][1]]], G, [[G[m - 1][0] + 1, G[m - 1][1]]]);
+  difference() { for (i = [0 : len(K[0]) - 1]) if (area2(K[0][i]) > 0) stack(K[0][i], K[1][i], G);
+    for (i = [0 : len(K[0]) - 1]) if (area2(K[0][i]) < 0) let(P = K[0][i], n = len(P)) stack([for (j = [n - 1 : -1 : 0]) P[j]], [for (j = [n - 1 : -1 : 0]) K[1][i][j]], H); } }
 module slab(r, grow) {
-  zs = zlist(r[4], r[5], r[6]);
-  multmatrix(mat(r[3])) for (i = [0 : len(zs) - 2]) {
+  zs = zlist(r[4], r[5], r[6]); K = skin(r, grow, zs);
+  if (!is_undef(K)) multmatrix(mat(r[3])) skinned(K);
+  else multmatrix(mat(r[3])) for (i = [0 : len(zs) - 2]) {
     z0 = zs[i]; z1 = zs[i + 1]; h = z1 - z0;
     ov = i > 0 ? 0.001 : 0;   // bands overlap a little, or a film is left between them
     if (rims == "steps") { z = (z0 + z1) / 2; translate([0, 0, z0 - ov]) linear_extrude(h + ov) flat2(r, grow * (inset(r[6], z) - inset(r[6], z, 1))); }
