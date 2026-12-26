@@ -1,0 +1,9 @@
+partdown 3
+part "Near rim flush neighbour" {
+  material "PETG"
+  sketch p on xy { o = rect(60 mm, 40 mm, corner: 10 mm) }
+  plate = extrude(p, 10 mm)
+  sketch s on xy { o = rect(20 mm, 16 mm, center: [-38 mm, 0]) }
+  arm = extrude(s, 10 mm)
+  soft = fillet(edges(near: [30 mm, 0, 10 mm]), 2 mm)
+}

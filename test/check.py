@@ -42,6 +42,9 @@ def one(f):
     return n, got == want, (f"{got}, expected {want}: " if got != want else "") + why, sec
 
 if __name__ == "__main__":
+    # OpenSCAD lets a second function with the same name replace the first without a word
+    names = re.findall(r"^(?:function|module) \w+", (repo / "src/PartdownReader.scad").read_text(), re.M); twice = sorted({n for n in names if names.count(n) > 1})
+    if twice: sys.exit("defined twice in the reader: " + ", ".join(twice))
     if record:
         import importlib; a = sys.argv; sys.argv = ["scoreboard.py", "repo"]; sys.path.insert(0, str(here)); sb = importlib.import_module("scoreboard"); sys.argv = a
         for f in parts:

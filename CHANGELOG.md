@@ -3,6 +3,9 @@
 ## Unreleased
 
 - Moved to its own repo, under CC BY 4.0.
+- Fixed: an edge picked by a point was rounded past a slot that crosses it (#2).
+- Fixed: copies kept a rounding that wasn't copied with them (#3).
+- New: point picks on the outline of a rounded plate or pocket, and where a slot crosses a face.
 
 ## 2026-12-27
 

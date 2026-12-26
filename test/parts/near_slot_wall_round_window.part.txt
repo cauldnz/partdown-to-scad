@@ -1,0 +1,11 @@
+partdown 3
+part "Near slot wall round window" {
+  material "PETG"
+  sketch p on xz { o = rect(60 mm, 60 mm, center: [0, 30 mm]) }
+  plate = extrude(p, 10 mm)
+  sketch s on xy { o = rect(8 mm, 60 mm) }
+  slot = cut(s)
+  sketch q on xz { o = circle(d: 20 mm, center: [0, 30 mm]) }
+  win = cut(q)
+  soft = fillet(edges(near: [4 mm, -10 mm, 8 mm]) + edges(near: [-4 mm, -10 mm, 50 mm]), 1.5 mm)
+}

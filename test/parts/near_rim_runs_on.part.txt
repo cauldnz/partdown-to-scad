@@ -1,0 +1,10 @@
+partdown 3
+// expect: note
+part "Near rim runs on" {
+  material "PETG"
+  sketch p on xy { o = rect(40 mm, 20 mm) }
+  plate = extrude(p, 8 mm)
+  sketch c on xy { o = circle(d: 20 mm, center: [20 mm, 0]) }
+  nose = extrude(c, 8 mm)
+  soft = fillet(edges(near: [30 mm, 0, 8 mm]), 1.5 mm)
+}

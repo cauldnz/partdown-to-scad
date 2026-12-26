@@ -1,0 +1,14 @@
+partdown 3
+// expect: note
+part "Near pocket unflat" {
+  material "PETG"
+  sketch p on xy { o = rect(60 mm, 40 mm, corner: 10 mm) }
+  plate = extrude(p, 10 mm)
+  sketch u on xy(30 mm) { o = rect(60 mm, 40 mm, corner: 10 mm) }
+  upper = extrude(u, 10 mm)
+  sketch v on xy(5 mm) { o = rect(6 mm, 6 mm, center: [22 mm, 0]) }
+  post = extrude(v, 30 mm)
+  sketch s on xy(45 mm) { o = rect(20 mm, 20 mm, corner: 5 mm) }
+  well = cut(s)
+  soft = fillet(edges(near: [10 mm, 0, 40 mm]), 2 mm)
+}
