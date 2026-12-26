@@ -1,0 +1,11 @@
+name: A part draws wrong, or doesn't draw
+description: The reader's result doesn't match 3D Builds, or it shows a plate or a note
+body:
+  - type: textarea
+    attributes: { label: The Partdown text, description: "The smallest part that shows it. Only post a design you're happy to make public.", render: text }
+    validations: { required: true }
+  - type: textarea
+    attributes: { label: What you got and what you expected, description: Screenshots help. Copy the words from a plate or note. }
+    validations: { required: true }
+  - type: dropdown
+    attributes: { label: Where, options: [MakerWorld website, Bambu Handy, OpenSCAD on my computer] }

@@ -1,0 +1,1144 @@
+// Partdown reader for MakerWorld's Parametric Model Maker.
+// Paste one Partdown part (the text language of Claude's 3D Builds) and it is read and drawn here, in OpenSCAD.
+// Handles a subset: see README.md. Line breaks may arrive as spaces.
+// (c) 2026 Chris Auld (Cauldnz). Licence: CC BY 4.0. Source: https://github.com/cauldnz/partdown-to-scad
+
+use <BOSL2/std.scad>
+use <BOSL2/threading.scad>
+
+/* [Your part] */
+// Paste your part here. Copy all of it from Claude
+partdown = "";
+// Optional. Change sizes without editing the text, for example: width = 60 mm, thick = 4 mm
+sizes = "";
+
+/* [Drawing] */
+// Rounded and beveled edges. Smooth is best. Try Steps only if a part fails to draw
+rims = "smooth"; // [smooth:Smooth, steps:Steps]
+// Step size in mm, only used with Steps
+rim_step = 0.2; // [0.1:0.05:0.5]
+// Flat sides on a full circle
+circle_sides = 128; // [48:16:256]
+
+/* [Hidden] */
+THREAD_TURN = undef;   // where a full-length thread starts, in turns; any value is a good thread (only the tests set it)
+// what BOSL2's own shapes expect to find set (its std.scad sets these only when it is included, and we only 'use' it)
+$transform = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]]; $tags = undef; $tag = ""; $save_tag = undef; $tag_prefix = ""; $overlap = 0; $color = "default"; $save_color = undef; $anchor_override = undef; $attach_to = undef; $attach_anchor = [[0, 0, 0], [0, 0, 0], [0, 0, 1], 0]; $attach_alignment = undef; $parent_anchor = [0, 0, -1]; $parent_spin = 0; $parent_orient = [0, 0, 1]; $parent_size = undef; $parent_geom = undef; $parent_parts = undef; $attach_inside = false; $edge_angle = undef; $edge_length = undef; $tags_shown = "ALL"; $tags_hidden = []; $ghost_this = false; $ghost = false; $ghosting = false; $highlight_this = false; $highlight = false;
+show = "";
+SAMPLE = "partdown 3 part \"Shelf bracket\" { material \"PETG\" color \"#d97757\" param width = 40 mm in 20..80 mm \"Width\" param depth = 60 mm in 40..120 mm \"Depth of the foot\" param height = 50 mm in 40..100 mm \"Height of the wall\" param thick = 5 mm in 3..8 mm \"Thickness\" param screw_d = 4.5 mm in 3..6 mm \"Screw holes\" sketch foot_plan on xy { outline = rect(width, depth, center: [0, -depth / 2], corner: [6 mm, 6 mm, 0, 0]) } foot = extrude(foot_plan, thick) sketch wall_plan on xz { outline = rect(width, height, center: [0, height / 2], corner: [0, 0, 6 mm, 6 mm]) } wall = extrude(wall_plan, thick) foot_screws = hole(foot.top, at: row(from: [-width / 4, -depth * 0.7], to: [width / 4, -depth * 0.7], count: 2), d: screw_d, countersink_d: 2 * screw_d) wall_screw = hole(wall.front, at: [0, height * 0.7], d: screw_d) foot_rim = chamfer(edges(foot.top, foot.sides), 1 mm) }";
+// Text copied from a web page or a chat app brings odd spaces and curly quotes; make them plain before reading.
+function plain_ch(c) = let(o = ord(c)) (o == 160 || o == 9 || o == 5760 || (o >= 8192 && o <= 8203) || o == 8239 || o == 8287 || o == 12288 || o == 65279) ? " "
+  : (o == 8220 || o == 8221) ? "\"" : (o == 8216 || o == 8217) ? "'" : (o == 8722 || o == 8211) ? "-" : c;
+function plain(s) = chr([for (c = s) ord(plain_ch(c))]);
+// "Copy all of it" can bring a little chat text along. Keep from the word partdown (or part "...") to the brace that
+// closes the part, and drop anything before or after.
+function find_at(s, pat, i = 0) = i + len(pat) > len(s) ? -1 : (len([for (j = [0 : len(pat) - 1]) if (s[i + j] != pat[j]) 1]) == 0 ? i : find_at(s, pat, i + 1));
+function close_at(s, i, d = 0) = i >= len(s) ? len(s) - 1 : s[i] == "{" ? close_at(s, i + 1, d + 1) : s[i] == "}" ? (d <= 1 ? i : close_at(s, i + 1, d - 1)) : close_at(s, i + 1, d);
+function trim_part(s) = let(a = find_at(s, "partdown "), b = find_at(s, "part \""), st = a >= 0 && (b < 0 || a < b) ? a : b)
+  st < 0 ? s : let(en = close_at(s, st)) chr([for (i = [st : en]) ord(s[i])]);
+SRC = str(trim_part(plain(len(partdown) < 8 ? SAMPLE : partdown)), " @ ", plain(sizes), " ");
+
+SHAPES_OK = ["rect", "circle", "slot", "polygon", "ngon", "ellipse", "path", "stroke", "move", "turn", "mirror", "offset", "round", "repeat", "spin", "text", "gear"];
+SHKEYS = [["gear", ["module", "pressure_angle", "backlash", "turn", "shift", "inside", "center", "arcs"]], ["rect", ["center", "corner", "turn"]], ["circle", ["d", "r", "center"]], ["slot", ["from", "to", "width", "end_width"]], ["polygon", ["corner"]], ["ngon", ["across", "d", "r", "center", "turn"]],
+  ["ellipse", ["center", "turn"]], ["path", []], ["stroke", ["width"]], ["move", ["by"]], ["turn", []], ["mirror", ["across", "at"]], ["offset", []], ["round", []], ["repeat", ["at"]], ["spin", ["count", "step"]], ["text", ["height", "font", "at", "align", "stroke", "italic"]]];
+EDGEMAX = 1200;   // above this the exact outline takes too long
+SHARP = 0.2588;   // sine of 15 degrees: a smaller turn is part of a curve
+
+// ---------------------------------------------------------------- characters
+C = [for (c = SRC) ord(c)];
+N = len(C);
+function is_d(c) = is_num(c) && c >= 48 && c <= 57;
+function is_a(c) = is_num(c) && ((c >= 97 && c <= 122) || (c >= 65 && c <= 90) || c == 95);
+function sw(i, s) = let(k = [for (c = s) ord(c)]) len([for (j = [0 : len(k) - 1]) if (C[i + j] != k[j]) 1]) == 0;
+function wend(i) = (i < N && (is_a(C[i]) || is_d(C[i]))) ? wend(i + 1) : i;
+function sksp(i) = (i < N && C[i] == 32) ? sksp(i + 1) : i;
+// does a statement start at i? Used to find where a comment ends when the line breaks are gone
+function ss(i) = let(c = C[i])
+  c == 125 ? true
+  : sw(i, "param ") ? (let(j = sksp(wend(i + 6))) C[j] == 58 || C[j] == 61)
+  : sw(i, "let ") ? C[sksp(wend(i + 4))] == 61
+  : sw(i, "sketch ") ? sw(sksp(wend(i + 7)), "on ")
+  : sw(i, "frame ") ? C[sksp(wend(i + 6))] == 61
+  : (sw(i, "material \"") || sw(i, "color \"") || sw(i, "made by ") || sw(i, "or made by ") || sw(i, "bought ") || sw(i, "designation \"")
+     || sw(i, "warning \"") || sw(i, "mass ") || sw(i, "check ") || sw(i, "keep ") || sw(i, "part \"")) ? true
+  : (is_a(c) && wend(i) > i) ? (let(j = sksp(wend(i)), k = sksp(j + 1), e = wend(k), c2 = C[sksp(e)])
+      C[j] == 61 && C[j + 1] != 61 && is_a(C[k]) && e > k && (c2 == 40 || c2 == 43 || c2 == 45 || c2 == 38 || c2 == 46 || c2 == 125))
+  : false;
+// one step of the comment remover: [next index, mode, character out]. Modes: 0 code, 1 string, 2 comment, 3 switched-off line
+function nx(st) = let(i = st[0], m = st[1], c = C[i])
+  m == 1 ? [i + 1, c == 34 ? 0 : 1, c]
+  : m == 0 ? (c == 34 ? [i + 1, 1, c]
+      : (c == 47 && C[i + 1] == 47) ? [i + 1, sw(i, "//off") ? 3 : 2, 32]
+      : [i + 1, 0, (c == 10 || c == 13 || c == 9) ? 32 : c])
+  : (c == 10 || c == 13) ? [i + 1, 0, 32]
+  : (i > 0 && C[i - 1] == 32 && !(c == 47 && C[i + 1] == 47) && ss(i)) ? (m == 3 ? [i + 1, 2, 32] : nx([i, 0, 0]))
+  : [i + 1, m, 32];
+D = [for (st = nx([0, 0, 0]); st[0] <= N; st = nx(st)) st[2]];
+COMMENTS = len([for (i = [0 : N - 2]) if (C[i] == 47 && C[i + 1] == 47) 1]);
+BREAKS = len([for (c = C) if (c == 10 || c == 13) 1]);
+
+// ---------------------------------------------------------------- tokens: [kind, value], kind 0 number, 1 name, 2 string, 3 sign
+function dend(i) = is_d(D[i]) ? dend(i + 1) : i;
+function numend(i) = let(j = dend(i)) (D[j] == 46 && is_d(D[j + 1])) ? dend(j + 1) : j;
+function wendD(i) = (is_a(D[i]) || is_d(D[i])) ? wendD(i + 1) : i;
+function strend(i) = i >= N ? i : D[i] == 34 ? i : strend(i + 1);
+function tskip(i) = D[i] == 32 ? tskip(i + 1) : i;
+function isnum0(i) = is_d(D[i]) || (D[i] == 46 && is_d(D[i + 1]));
+function tend(i) = let(c = D[i])
+  isnum0(i) ? numend(i) : is_a(c) ? wendD(i) : c == 34 ? strend(i + 1) + 1
+  : (c == 46 && D[i + 1] == 46) ? i + 2 : ((c == 61 || c == 62 || c == 60 || c == 33) && D[i + 1] == 61) ? i + 2 : i + 1;
+function ipart(i, e, acc = 0) = i >= e ? acc : ipart(i + 1, e, acc * 10 + D[i] - 48);
+function num(i, j) = let(p = [for (k = [i : j - 1]) if (D[k] == 46) k][0], e = is_undef(p) ? j : p)
+  ipart(i, e) + (is_undef(p) ? 0 : ipart(p + 1, j) / pow(10, j - p - 1));
+function sub(i, j) = j <= i ? "" : chr([for (k = [i : j - 1]) D[k]]);
+function tok(i, j) = isnum0(i) ? [0, num(i, j)] : is_a(D[i]) ? [1, sub(i, j)] : D[i] == 34 ? [2, sub(i + 1, j - 1)] : [3, sub(i, j)];
+T = [for (i = tskip(0); i < N; i = tskip(tend(i))) tok(i, tend(i))];
+NT = len(T);
+function isP(p, s) = p >= 0 && p < NT && T[p][0] == 3 && T[p][1] == s;
+function isI(p, s) = p >= 0 && p < NT && T[p][0] == 1 && T[p][1] == s;
+function unit(s) = s == "mm" ? 1 : s == "cm" ? 10 : s == "m" ? 1000 : s == "inch" ? 25.4 : s == "ft" ? 304.8
+  : s == "deg" ? 1 : s == "rad" ? 180 / PI : s == "rev" ? 360 : undef;
+
+// ---------------------------------------------------------------- expressions -> trees
+// ["n", number] ["s", string] ["i", name] ["l", [trees]] ["c", name, items] ["d", tree, name] ["m", tree, name, items]
+// ["x", tree, tree] ["b", sign, tree, tree] ["neg", tree].  An item is ["p", tree] or ["k", key, tree].
+function prim(p) =
+  p >= NT ? [["e"], p + 1]
+  : T[p][0] == 0 ? (let(u = (p + 1 < NT && T[p + 1][0] == 1) ? unit(T[p + 1][1]) : undef, isu = !is_undef(u) && !isP(p + 2, "="))
+      [["n", T[p][1] * (isu ? u : 1)], p + (isu ? 2 : 1)])
+  : T[p][0] == 2 ? [["s", T[p][1]], p + 1]
+  : isP(p, "(") ? (let(r = expr(p + 1)) [r[0], r[1] + 1])
+  : isP(p, "[") ? (let(r = items(p + 1, "]")) [["l", [for (x = r[0]) if (x[0] == "p") x[1]]], r[1]])
+  : isP(p, "~") ? prim(p + 1)
+  : T[p][0] == 1 ? (isP(p + 1, "(") ? (let(r = items(p + 2, ")")) [["c", T[p][1], r[0]], r[1]]) : [["i", T[p][1]], p + 1])
+  : [["e"], p + 1];
+function items(p, cl, acc = []) =
+  p >= NT ? [acc, p]
+  : isP(p, cl) ? [acc, p + 1]
+  : isP(p, ",") ? items(p + 1, cl, acc)
+  : (T[p][0] == 1 && isP(p + 1, ":")) ? (let(r = expr(p + 2)) items(r[1], cl, concat(acc, [["k", T[p][1], r[0]]])))
+  : (let(r = expr(p)) items(r[1], cl, concat(acc, [["p", r[0]]])));
+function postl(n, p) =
+  (isP(p, ".") && p + 1 < NT && T[p + 1][0] == 1) ? (isP(p + 2, "(")
+      ? (let(r = items(p + 3, ")")) postl(["m", n, T[p + 1][1], r[0]], r[1]))
+      : postl(["d", n, T[p + 1][1]], p + 2))
+  : isP(p, "[") ? (let(r = expr(p + 1)) postl(["x", n, r[0]], r[1] + 1))
+  : [n, p];
+function post(p) = let(r = prim(p)) postl(r[0], r[1]);
+function unary(p) = isP(p, "-") ? (let(r = unary(p + 1)) [["neg", r[0]], r[1]]) : post(p);
+function mull(l, p) = (isP(p, "*") || isP(p, "/")) ? (let(r = unary(p + 1)) mull(["b", T[p][1], l, r[0]], r[1])) : [l, p];
+function mul(p) = let(r = unary(p)) mull(r[0], r[1]);
+function addl(l, p) = (isP(p, "+") || isP(p, "-") || isP(p, "&")) ? (let(r = mul(p + 1)) addl(["b", T[p][1], l, r[0]], r[1])) : [l, p];
+function expr(p) = let(r = mul(p)) addl(r[0], r[1]);
+
+// ---------------------------------------------------------------- statements
+function kw(s) = s == "param" || s == "let" || s == "sketch" || s == "frame" || s == "material" || s == "color" || s == "made" || s == "or"
+  || s == "bought" || s == "designation" || s == "mass" || s == "check" || s == "keep" || s == "warning" || s == "com" || s == "part";
+function skipto(p, d) = p >= NT ? p
+  : (isP(p, "(") || isP(p, "[")) ? skipto(p + 1, d + 1)
+  : (isP(p, ")") || isP(p, "]")) ? skipto(p + 1, d - 1)
+  : d > 0 ? skipto(p + 1, d)
+  : (isP(p, "}") || isP(p, "@")) ? p
+  : (!isP(p - 1, ",") && T[p][0] == 1 && (kw(T[p][1]) || isP(p + 1, "="))) ? p
+  : skipto(p + 1, d);
+function pparam(p) = let(q = isP(p + 1, ":") ? p + 3 : p + 1, r = expr(q + 1),
+    r2 = isI(r[1], "in") ? (let(a = expr(r[1] + 1), b = isP(a[1], "..") ? expr(a[1] + 1) : a) b[1]) : r[1],
+    r3 = (r2 < NT && T[r2][0] == 2) ? r2 + 1 : r2)
+  [["param", T[p][1], r[0]], r3];
+function pshapes(p, acc = []) = p >= NT ? [acc, p]
+  : isP(p, "}") ? [acc, p + 1]
+  : (T[p][0] == 1 && isP(p + 1, "=")) ? (let(r = expr(p + 2)) pshapes(r[1], concat(acc, [[T[p][1], r[0]]])))
+  : pshapes(skipto(p + 1, 0), acc);
+function psketch(p) = let(r = expr(p + 2), at = isI(r[1], "at") ? expr(r[1] + 1) : [undef, r[1]], q = isP(at[1], "{") ? at[1] + 1 : at[1], s = pshapes(q)) [["sketch", T[p][1], r[0], s[0], at[0]], s[1]];
+function stmt(p) =
+  p >= NT ? [["end"], p]
+  : isP(p, "}") ? [["close"], p + 1]
+  : isP(p, "@") ? [["sizes"], p + 1]
+  : (isP(p, ",") || isP(p, ";") || isP(p, "{")) ? [["skip"], p + 1]
+  : isI(p, "partdown") ? [["version", T[p + 1][1]], p + 2]
+  : (isI(p, "part") && p + 1 < NT && T[p + 1][0] == 2) ? [["part", T[p + 1][1]], p + 2]
+  : isI(p, "assembly") ? [["assembly"], p + 1]
+  : (isI(p, "color") && p + 1 < NT && T[p + 1][0] == 2) ? [["color", T[p + 1][1]], p + 2]
+  : (isI(p, "param") && p + 1 < NT && T[p + 1][0] == 1) ? pparam(p + 1)
+  : (isI(p, "let") && isP(p + 2, "=")) ? (let(r = expr(p + 3)) [["let", T[p + 1][1], r[0]], r[1]])
+  : (isI(p, "sketch") && isI(p + 2, "on")) ? psketch(p + 1)
+  : (isI(p, "frame") && isP(p + 2, "=")) ? (let(r = expr(p + 3)) [["frame", T[p + 1][1], r[0]], r[1]])
+  : (T[p][0] == 1 && isP(p + 1, "=")) ? (let(r = expr(p + 2)) [["feat", T[p][1], r[0]], r[1]])
+  : [["skip"], skipto(p + 1, 0)];
+SALL = [for (st = stmt(0); st[0][0] != "end"; st = stmt(st[1])) st[0]];
+SZI = [for (i = [0 : len(SALL) - 1]) if (SALL[i][0] == "sizes") i][0];
+S0 = [for (i = [0 : 1 : SZI - 1]) SALL[i]];
+OVS = [for (i = [SZI + 1 : 1 : len(SALL) - 1]) if (SALL[i][0] == "feat") [SALL[i][1], SALL[i][2]]];
+function fnd(name, tab, i = 0) = i >= len(tab) ? undef : tab[i][0] == name ? tab[i] : fnd(name, tab, i + 1);
+// let f = formula(w, is: ...): every call f(40 mm) is replaced by the formula's own text with the values put in
+FM = [for (s = S0) if (s[0] == "let" && s[2][0] == "c" && s[2][1] == "formula")
+  [s[1], [for (x = s[2][2]) if (x[0] == "p") x[1][1]], [for (x = s[2][2]) if (x[0] == "k" && x[1] == "is") x[2]][0]]];
+WORDKEYS = ["across", "about", "axis", "align", "way", "font", "smooth", "on", "is"];
+function xits(its, b) = [for (x = its) x[0] == "p" ? ["p", xp(x[1], b)] : isin(x[1], WORDKEYS) ? x : ["k", x[1], xp(x[2], b)]];
+function xp(n, b = []) = let(t = n[0])
+  t == "i" ? (let(f = fnd(n[1], b)) is_undef(f) ? n : f[1])
+  : t == "c" ? (let(f = fnd(n[1], FM), its = xits(n[2], n[1] == "plot" ? [for (q = b) if (q[0] != n[2][0][1][1]) q] : b))
+      is_undef(f) ? ["c", n[1], its] : is_undef(f[2]) ? n : (let(v = [for (x = its) if (x[0] == "p") x[1]]) xp(f[2], [for (i = [0 : 1 : len(f[1]) - 1]) [f[1][i], v[i]]])))
+  : t == "neg" ? ["neg", xp(n[1], b)] : t == "l" ? ["l", [for (x = n[1]) xp(x, b)]] : t == "x" ? ["x", xp(n[1], b), xp(n[2], b)]
+  : t == "b" ? ["b", n[1], xp(n[2], b), xp(n[3], b)] : t == "d" ? ["d", xp(n[1], b), n[2]] : t == "m" ? ["m", xp(n[1], b), n[2], xits(n[3], b)] : n;
+S = [for (s = S0) (s[0] == "param" || s[0] == "let") ? ((s[2][0] == "c" && s[2][1] == "formula") ? ["skip"] : [s[0], s[1], xp(s[2])])
+  : (s[0] == "feat" || s[0] == "frame") ? [s[0], s[1], xp(s[2])]
+  : s[0] == "sketch" ? ["sketch", s[1], xp(s[2]), [for (q = s[3]) [q[0], xp(q[1])]], is_undef(s[4]) ? undef : xp(s[4])] : s];
+
+// ---------------------------------------------------------------- values
+function pa(a, k) = [for (x = a) if (x[0] == "p") x[1]][k];
+function na(a, key) = [for (x = a) if (x[0] == "k" && x[1] == key) x[2]][0];
+function nv(a, key, def) = let(n = na(a, key)) is_undef(n) ? def : ev(n);
+function idn(n) = (!is_undef(n) && n[0] == "i") ? n[1] : undef;
+function has(a, key) = !is_undef(na(a, key));
+function evl(n, e) = is_undef(e) ? ev(n, E) : ev(n, e);
+function ev(n, e) = let(e = is_undef(e) ? E : e, t = n[0])
+  t == "n" ? n[1] : t == "s" ? n[1]
+  : t == "i" ? (n[1] == "pi" ? PI : n[1] == "true" ? true : n[1] == "false" ? false : (let(f = fnd(n[1], e)) is_undef(f) ? undef : f[1]))
+  : t == "neg" ? -ev(n[1], e)
+  : t == "l" ? [for (x = n[1]) ev(x, e)]
+  : t == "x" ? ev(n[1], e)[ev(n[2], e)]
+  : t == "b" ? (let(a = ev(n[2], e), b = ev(n[3], e)) n[1] == "+" ? a + b : n[1] == "-" ? a - b : n[1] == "*" ? a * b : n[1] == "/" ? a / b : undef)
+  : t == "c" ? evc(n[1], n[2], e)
+  : undef;
+function a0(a, e) = ev(pa(a, 0), e);
+function a1(a, e) = ev(pa(a, 1), e);
+function kv(a, key, e, def) = let(n = na(a, key)) is_undef(n) ? def : ev(n, e);
+function evc(f, a, e) =
+  f == "min" ? min([for (x = a) ev(x[1], e)]) : f == "max" ? max([for (x = a) ev(x[1], e)])
+  : f == "abs" ? abs(a0(a, e)) : f == "sqrt" ? sqrt(a0(a, e)) : f == "sin" ? sin(a0(a, e)) : f == "cos" ? cos(a0(a, e)) : f == "tan" ? tan(a0(a, e))
+  : f == "asin" ? asin(a0(a, e)) : f == "acos" ? acos(a0(a, e)) : f == "atan" ? atan(a0(a, e)) : f == "atan2" ? atan2(a0(a, e), a1(a, e))
+  : f == "floor" ? floor(a0(a, e)) : f == "ceil" ? ceil(a0(a, e)) : f == "round" ? round(a0(a, e))
+  : f == "row" ? (let(p = kv(a, "from", e), q = kv(a, "to", e), c = kv(a, "count", e, 2)) [for (i = [0 : c - 1]) c == 1 ? p : p + (q - p) * i / (c - 1)])
+  : f == "grid" ? (let(o = kv(a, "center", e, [0, 0]), c = kv(a, "count", e), s = kv(a, "step", e))
+      [for (j = [0 : c[1] - 1]) for (i = [0 : c[0] - 1]) o + [(i - (c[0] - 1) / 2) * s[0], (j - (c[1] - 1) / 2) * s[1]]])
+  : f == "ring" ? (let(o = kv(a, "center", e, [0, 0]), r = has(a, "r") ? kv(a, "r", e) : kv(a, "d", e) / 2, c = kv(a, "count", e), s = kv(a, "start", e, 0),
+        st = kv(a, "step", e, 360 / c)) [for (i = [0 : c - 1]) o + r * [cos(s + i * st), sin(s + i * st)]])
+  : f == "mirrored" ? (let(p = a0(a, e), w = idn(na(a, "across")))
+      concat(p, w == "x" || w == "both" ? [for (q = p) [q[0], -q[1]]] : [], w == "y" || w == "both" ? [for (q = p) [-q[0], q[1]]] : [],
+        w == "both" ? [for (q = p) [-q[0], -q[1]]] : []))
+  : f == "plot" ? (let(v = idn(pa(a, 0)), p = kv(a, "from", e, 0), q = kv(a, "to", e, 1), c = kv(a, "count", e, 2), at = na(a, "at"))
+      [for (i = [0 : 1 : c - 1]) ev(at, concat([[v, c == 1 ? p : p + (q - p) * i / (c - 1)]], e))])
+  : f == "spread" ? spread_pts(a, e)
+  : undef;
+function evstep(st) = let(k = st[0], e = st[1], s = S[k], o = (s[0] == "param") ? fnd(s[1], OVS) : undef)
+  [k + 1, (s[0] == "param" || s[0] == "let") ? concat(e, [[s[1], is_undef(o) ? ev(s[2], e) : ev(o[1], e)]]) : e];
+E = [for (st = [0, []]; st[0] <= len(S); st = evstep(st)) if (st[0] == len(S)) st[1]][0];
+VFUN = ["min", "max", "abs", "sqrt", "sin", "cos", "tan", "asin", "acos", "atan", "atan2", "floor", "ceil", "round", "row", "grid", "ring", "mirrored", "plot", "spread", "from"];
+// what in a value can't be worked out, as words for the plate. b = names that are bound here (a plot's own letter)
+function vbad(n, b = []) = let(t = n[0])
+  t == "i" ? ((n[1] == "pi" || n[1] == "true" || n[1] == "false" || isin(n[1], b) || !is_undef(fnd(n[1], E))) ? [] : [str("the name ", n[1], " (not a size)")])
+  : t == "b" ? concat(vbad(n[2], b), vbad(n[3], b)) : t == "neg" ? vbad(n[1], b) : t == "l" ? [for (x = n[1]) each vbad(x, b)] : t == "x" ? concat(vbad(n[1], b), vbad(n[2], b))
+  : t == "d" ? [str("a value from somewhere else (", idn(n[1]), ".", n[2], ")")]
+  : t == "m" ? ["a value from somewhere else"]
+  : t == "c" ? (!isin(n[1], VFUN) ? [str(n[1], "() as a value")] : n[1] == "from" ? []
+      : let(b2 = n[1] == "plot" ? concat(b, [n[2][0][1][1]]) : b) [for (i = [0 : 1 : len(n[2]) - 1]) let(x = n[2][i])
+          if (!(x[0] == "k" && isin(x[1], WORDKEYS)) && !(n[1] == "spread" && i == 0)) each vbad(x[0] == "p" ? x[1] : x[2], b2)])
+  : t == "e" ? ["part of a formula"] : [];
+BADSIZES = [for (o = OVS) if (is_undef(fnd(o[0], E)) || len([for (s = S) if (s[0] == "param" && s[1] == o[0]) 1]) == 0) o[0]];
+
+// ---------------------------------------------------------------- flat shapes
+// a sketch: [name, plane, shapes with every round() worked out, its at, the shapes that are drawn, the shapes as written]
+SK = [for (s = S) if (s[0] == "sketch") let(bad = [for (q = s[3]) each badshape(q[1], s[3])], p = len(bad) > 0 ? s[3] : prepall(s[3]), u = used(s[3]))
+  [s[1], s[2], p, s[4], [for (q = p) if (!isin(q[0], u)) q], s[3], bad]];
+function skidx(name, i = 0) = i >= len(SK) ? undef : SK[i][0] == name ? i : skidx(name, i + 1);
+function ids(n, shp = false) = let(t = n[0])   // shp: only names that stand for a shape
+  t == "i" ? [n[1]] : t == "b" ? concat(ids(n[2], shp), ids(n[3], shp)) : t == "neg" ? ids(n[1])
+  : t == "c" ? [for (i = [0 : 1 : len(n[2]) - 1]) let(x = n[2][i]) if (!(shp && (x[0] == "k" || i > 0))) each ids(x[0] == "p" ? x[1] : x[2], shp)] : t == "l" ? [for (x = n[1]) each ids(x)]
+  : (t == "d" || t == "m" || t == "x") ? ids(n[1]) : [];
+function used(shapes) = [for (s = shapes) each ids(s[1], true)];
+function isin(x, v) = len([for (y = v) if (y == x) 1]) > 0;
+function hastext(n) = let(t = n[0]) t == "b" ? concat(hastext(n[2]), hastext(n[3])) : t == "c" ? concat((n[1] == "text" && !has(n[2], "font")) ? [1] : [], [for (x = n[2]) if (x[0] == "p") each hastext(x[1])]) : [];
+TEXTS = len([for (sk = SK) for (s = sk[5]) each hastext(s[1])]);
+// names of flat shapes that can't be drawn
+function badkeys(f, a, tab) = let(ok = fnd(f, tab)[1]) [for (x = a) if (x[0] == "k" && !isin(x[1], ok)) str(f, " with ", x[1], ":")];
+function badshape(n, shapes) = let(t = n[0])
+  t == "b" ? concat(badshape(n[2], shapes), badshape(n[3], shapes))
+  : t == "i" ? (is_undef(fnd(n[1], shapes)) ? [str("shape ", n[1])] : [])
+  : t == "c" ? (!isin(n[1], SHAPES_OK) ? [n[1] == "spline" ? "spline (use a path of arcs)" : str(n[1], "()")]
+      : let(f = n[1], a = n[2], sub = isin(f, ["move", "turn", "mirror", "offset", "round", "repeat", "spin"]), segs = f == "path" || (f == "stroke" && len([for (x = a) if (x[0] == "p") 1]) > 1), first = f == "stroke" && !segs)
+        concat(badkeys(f, a, SHKEYS), (f == "stroke" && !strokeok(a)) ? ["stroke that bends tighter than its own width"] : [],
+          segs ? [for (x = a) if (x[0] == "p" && x[1][0] == "c" && x[1][1] != "line" && x[1][1] != "arc" && x[1][1] != "spline") str(x[1][1], " in a path (use arcs)")] : [],
+          sub ? badshape(pa(a, 0), shapes) : [],
+          [for (i = [0 : 1 : len(a) - 1]) let(x = a[i]) if (!(sub && i == 0) && !(x[0] == "k" && isin(x[1], WORDKEYS))) each (x[0] == "p" && x[1][0] == "c" && (x[1][1] == "line" || x[1][1] == "arc" || x[1][1] == "spline"))
+            ? [for (y = x[1][2]) if (!(y[0] == "k" && isin(y[1], WORDKEYS))) each vbad(y[0] == "p" ? y[1] : y[2])] : vbad(x[0] == "p" ? x[1] : x[2])]))
+  : t == "neg" || t == "n" ? ["a number as a shape"] : [str("a shape from another feature")];
+function rot2(p, a) = [p[0] * cos(a) - p[1] * sin(a), p[0] * sin(a) + p[1] * cos(a)];
+function u2(v) = v / norm(v);
+// numbers on a grid of about a millionth: two faces worked out in different ways then land on the same plane
+function sn(v) = is_list(v) ? [for (x = v) sn(x)] : is_num(v) ? round(v * 1048576) / 1048576 : v;
+function sd(v) = [for (x = v) abs(x) < 1e-9 ? 0 : abs(x) > 1 - 1e-9 ? sign(x) : x];
+// polygon with rounded corners
+function corner_th(P, A, B) = acos(max(-1, min(1, u2(A - P) * u2(B - P)))) / 2;
+function corner_pts(P, A, B, d) = let(a = u2(A - P), b = u2(B - P), th = corner_th(P, A, B))
+  (d <= 0 || th < 0.5 || th > 89.5) ? [P]
+  : let(rr = d * tan(th), c = P + u2(a + b) * rr / sin(th),
+      t1 = P + a * d, t2 = P + b * d, a1 = atan2(t1[1] - c[1], t1[0] - c[0]), a2r = atan2(t2[1] - c[1], t2[0] - c[0]),
+      da = ((a2r - a1 + 540) % 360) - 180, k = max(2, ceil(abs(da) / 6)))
+    [for (i = [0 : k]) c + rr * [cos(a1 + da * i / k), sin(a1 + da * i / k)]];
+// Each corner's round takes a length d of both its edges. Two rounds on one edge share it only when they would overlap
+// (the kernel leaves a 4 mm corner at 4 mm on a 5.5 mm side whose other corner is square).
+function rpoly(pts, rad) = let(n = len(pts),
+    th = [for (i = [0 : n - 1]) corner_th(pts[i], pts[(i + n - 1) % n], pts[(i + 1) % n])],
+    want = [for (i = [0 : n - 1]) let(r = is_list(rad) ? (is_undef(rad[i]) ? 0 : rad[i]) : rad) (r <= 0 || th[i] < 0.5 || th[i] > 89.5) ? 0 : r / tan(th[i])],
+    fit = [for (i = [0 : n - 1]) let(j = (i + 1) % n, L = norm(pts[j] - pts[i]), sum = want[i] + want[j]) sum > 0.998 * L ? 0.998 * L / sum : 1])
+  [for (i = [0 : n - 1]) each corner_pts(pts[i], pts[(i + n - 1) % n], pts[(i + 1) % n], want[i] * min(fit[i], fit[(i + n - 1) % n]))];
+function rect_pts(a) = let(w = a0(a), h = a1(a), c = nv(a, "center", [0, 0]), tu = nv(a, "turn", 0), r = nv(a, "corner", 0))
+  [for (p = rpoly([[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]], r)) rot2(p, tu) + c];
+function ngon_pts(a) = let(n = a0(a), R = has(a, "across") ? nv(a, "across") / 2 / cos(180 / n) : has(a, "r") ? nv(a, "r") : nv(a, "d", 10) / 2,
+    c = nv(a, "center", [0, 0]), tu = nv(a, "turn", 0)) [for (i = [0 : n - 1]) c + R * [cos(tu + 360 * i / n), sin(tu + 360 * i / n)]];
+function arc_to(p0, sg) = let(a = sg[2], p1 = ev(pa(a, 0)), cw = idn(na(a, "way")) == "cw")
+  has(a, "through") ? arc3(p0, nv(a, "through"), p1)
+  : let(c = has(a, "center") ? nv(a, "center")
+        : (let(r = nv(a, "radius"), ch = p1 - p0, d = norm(ch), h = sqrt(max(0, r * r - d * d / 4)), left = [-ch[1], ch[0]] / d)
+            (p0 + p1) / 2 + left * (cw ? -h : h)))
+    arc_c(p0, p1, c, cw);
+function arc_c(p0, p1, c, cw) = let(r = norm(p0 - c), a1 = atan2(p0[1] - c[1], p0[0] - c[0]), a2r = atan2(p1[1] - c[1], p1[0] - c[0]),
+    da0 = ((a2r - a1) % 360 + 360) % 360, da = cw ? (da0 == 0 ? -360 : da0 - 360) : (da0 == 0 ? 360 : da0), k = max(2, ceil(abs(da) / 3)))
+  [for (i = [1 : k]) i == k ? p1 : c + r * [cos(a1 + da * i / k), sin(a1 + da * i / k)]];
+function arc3(p0, pm, p1) = let(ax = p0[0], ay = p0[1], bx = pm[0], by = pm[1], cx = p1[0], cy = p1[1],
+    dd = 2 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by)),
+    ux = ((ax * ax + ay * ay) * (by - cy) + (bx * bx + by * by) * (cy - ay) + (cx * cx + cy * cy) * (ay - by)) / dd,
+    uy = ((ax * ax + ay * ay) * (cx - bx) + (bx * bx + by * by) * (ax - cx) + (cx * cx + cy * cy) * (bx - ax)) / dd,
+    cr = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax))
+  arc_c(p0, p1, [ux, uy], cr < 0);
+function path_pts(a) = let(segs = [for (x = a) if (x[0] == "p") x[1]])
+  [for (st = [0, [ev(segs[0])]]; st[0] < len(segs); st = pstep(st, segs)) if (st[0] == len(segs) - 1) st[1]][0];
+function pstep(st, segs) = let(k = st[0] + 1, pts = st[1], sg = segs[k], last = pts[len(pts) - 1])
+  k >= len(segs) ? [k, pts] : sg[1] == "line" ? [k, concat(pts, [ev(pa(sg[2], 0))])] : sg[1] == "arc" ? [k, concat(pts, arc_to(last, sg))] : sg[1] == "spline" ? [k, concat(pts, let(Q = smooth_pts(concat([last], ev(pa(sg[2], 0))), true)) [for (i = [1 : len(Q) - 1]) Q[i]])] : [k, pts];
+function slot_pts(a) = let(p = nv(a, "from"), q = nv(a, "to"), w = nv(a, "width"), r1 = w / 2, r2 = nv(a, "end_width", w) / 2, D = norm(q - p), n = seg(r1))
+  D <= abs(r1 - r2) + 1e-6 ? circ_pts(r1 >= r2 ? p : q, max(r1, r2)) : let(f = atan2(q[1] - p[1], q[0] - p[0]), b = acos((r1 - r2) / D), k = n / 2)
+    concat([for (i = [0 : k]) let(g = f + b + (360 - 2 * b) * i / k) p + r1 * [cos(g), sin(g)]], [for (i = [0 : k]) let(g = f - b + 2 * b * i / k) q + r2 * [cos(g), sin(g)]]);
+function circ_pts(c, r) = let(n = seg(r)) [for (i = [0 : n - 1]) c + r * [cos(360 * i / n), sin(360 * i / n)]];
+// gear(teeth, module:): each flank is four flats on the involute, the root is square, one tooth on +x (measured on the kernel, to 0.005 mm)
+function gear_pts(a) = let(z = a0(a), m = nv(a, "module"), pa_ = nv(a, "pressure_angle", 20), ins = nv(a, "inside", false), bl = nv(a, "backlash", 0.01 * m), x = nv(a, "shift", 0),
+    rp = m * z / 2, rb = rp * cos(pa_), ra = rp + m * (x + (ins ? 1.25 : 1)), rf = rp - m * ((ins ? 1 : 1.25) - x), D = 180 / PI,
+    inv = function(t) t * D - atan(t), t1 = sqrt(max(0, ra * ra / rb / rb - 1)), t0 = sqrt(max(0, rf * rf / rb / rb - 1)), nf = nv(a, "arcs", false) ? 12 : 4, dt = (t1 - t0) / nf,
+    sag = pow(rb * (t1 - dt / 2) * dt, 2) / 8 / (rb * (t1 - dt / 2)), h = 90 / z + 2 * x * tan(pa_) / z * D + (ins ? 1 : -1) * bl / 2 / rp * D + (ins ? sag / rb * D : 0) + inv(tan(pa_)),
+    fl = concat(rf < rb - 1e-6 ? [[h, rf]] : [], [for (i = [0 : nf]) let(t = t0 + dt * i) [h - inv(t), rb * sqrt(1 + t * t)]]), k = len(fl), c = nv(a, "center", [0, 0]), tu = nv(a, "turn", 0))
+  [for (i = [0 : z - 1]) each concat([for (q = fl) c + q[1] * [cos(tu + 360 * i / z - q[0]), sin(tu + 360 * i / z - q[0])]], [for (j = [k - 1 : -1 : 0]) let(q = fl[j]) c + q[1] * [cos(tu + 360 * i / z + q[0]), sin(tu + 360 * i / z + q[0])]])];
+// a line with a width: square ends, corners carried to a point
+function stroke_line(a) = let(v = a0(a)) (is_list(v) && is_list(v[0])) ? v : path_pts(a);
+// a curve tighter than half the width would fold over itself
+function strokeok(a) = let(Q = stroke_pts(a), n = len(Q) / 2, P = stroke_line(a)) len([for (i = [0 : 1 : n - 2]) let(d = P[i + 1] - P[i]) if ((Q[i + 1] - Q[i]) * d < 0 || (Q[2 * n - 2 - i] - Q[2 * n - 1 - i]) * d < 0) 1]) == 0;
+function stroke_pts(a) = let(P = stroke_line(a), h = nv(a, "width", 1) / 2, k = len(P),
+    side = function(g) [for (i = [0 : k - 1]) let(d1 = i > 0 ? u2(P[i] - P[i - 1]) : u2(P[1] - P[0]), d2 = i < k - 1 ? u2(P[i + 1] - P[i]) : d1, n1 = [-d1[1], d1[0]], n2 = [-d2[1], d2[0]]) P[i] + g * (n1 + n2) / (1 + n1 * n2)],
+    L = side(h), Q = side(-h)) concat(Q, [for (i = [k - 1 : -1 : 0]) L[i]]);
+// the kernel's own four typefaces, which MakerWorld has too, each with its capitals' height as a share of the size
+FONTS = [["sans", "Poppins:style=Medium", 0.695], ["bold", "Poppins:style=Bold", 0.702], ["serif", "Lora:style=SemiBold", 0.7], ["mono", "Geist Mono:style=SemiBold", 0.71]];
+function font_of(a) = let(f = fnd(idn(na(a, "font")), FONTS)) is_undef(f) ? FONTS[0] : f;
+module sh(n, shapes) {
+  t = n[0];
+  if (t == "i") { f = fnd(n[1], shapes); if (!is_undef(f)) sh(f[1], shapes); }
+  else if (t == "eo") poly_eo(n[1]);
+  else if (t == "rnd") {   // [tree, pieces to add, pieces to take off, round places [centre, reach, convex], r]: see roundnode
+    offset(delta = -0.003) offset(delta = 0.003)   // closes the hairlines where the pieces meet
+    union() { difference() { union() { sh(n[1], shapes); for (q = n[2]) polygon(q); } for (q = n[3]) polygon(q);
+        for (z = n[4]) if (z[2]) difference() { translate(z[0]) circle(z[1]); rounded(z[3]) sh(n[1], shapes); } }
+      // an inside corner is filled looking only at what lies round it, or a narrow gap further out would be filled as well
+      for (z = n[4]) if (!z[2]) intersection() { translate(z[0]) circle(z[1], $fn = 64); offset(r = -z[3], $fn = 128) offset(r = z[3], $fn = 128) intersection() { translate(z[0]) circle(z[1] * 1.02, $fn = 64); sh(n[1], shapes); } } }
+  }
+  else if (t == "rnd0") rounded(n[2]) sh(n[1], shapes);
+  else if (t == "b") {
+    if (n[1] == "+") { sh(n[2], shapes); sh(n[3], shapes); }
+    else if (n[1] == "-") difference() { sh(n[2], shapes); sh(n[3], shapes); }
+    else intersection() { sh(n[2], shapes); sh(n[3], shapes); }
+  }
+  else if (t == "c") {
+    f = n[1]; a = n[2];
+    if (f == "rect") polygon(sn(rect_pts(a)));
+    else if (f == "circle") { r = has(a, "r") ? nv(a, "r") : nv(a, "d") / 2; translate(nv(a, "center", [0, 0])) circle(r = r, $fn = seg(r)); }
+    else if (f == "ellipse") translate(nv(a, "center", [0, 0])) rotate(nv(a, "turn", 0)) scale([a0(a), a1(a)]) circle(d = 1, $fn = seg(max(a0(a), a1(a)) / 2));
+    else if (f == "slot") polygon(slot_pts(a));
+    else if (f == "polygon") polygon(sn(rpoly(a0(a), nv(a, "corner", 0))));
+    else if (f == "ngon") polygon(ngon_pts(a));
+    else if (f == "gear") polygon(gear_pts(a));
+    else if (f == "path") polygon(sn(path_pts(a)));
+    else if (f == "stroke") polygon(stroke_pts(a));
+    else if (f == "move") translate(nv(a, "by", [0, 0])) sh(pa(a, 0), shapes);
+    else if (f == "turn") rotate(a1(a)) sh(pa(a, 0), shapes);
+    else if (f == "mirror") { w = idn(na(a, "across")); at = nv(a, "at", 0);
+      if (w == "y") translate([2 * at, 0]) mirror([1, 0]) sh(pa(a, 0), shapes); else translate([0, 2 * at]) mirror([0, 1]) sh(pa(a, 0), shapes); }
+    else if (f == "offset") { d = a1(a); if (d >= 0) offset(r = d, $fn = seg(d)) sh(pa(a, 0), shapes); else offset(r = d, $fn = seg(d)) sh(pa(a, 0), shapes); }
+    else if (f == "repeat") for (p = pts2(kv(a, "at", concat([["#", shapes]], E), []))) translate(p) sh(pa(a, 0), shapes);
+    else if (f == "spin") { c = nv(a, "count", 1); for (i = [0 : c - 1]) rotate(i * nv(a, "step", 360 / c)) sh(pa(a, 0), shapes); }
+    else if (f == "text") { al = idn(na(a, "align")); translate(nv(a, "at", [0, 0]))
+      text(a0(a), size = nv(a, "height", 5) * 0.72 / font_of(a)[2], font = font_of(a)[1], $fn = 48, halign = al == "center" ? "center" : al == "right" ? "right" : "left"); }
+  }
+}
+module rounded(r) { if (r > 0) offset(r = -r, $fn = seg(r)) offset(r = 2 * r, $fn = seg(2 * r)) offset(r = -r, $fn = seg(r)) children(); else children(); }
+module poly_eo(L) { pts = [for (q = L) each q]; ofs = [for (i = 0, k = 0; i < len(L); k = k + len(L[i]), i = i + 1) k]; polygon(sn(pts), [for (i = [0 : len(L) - 1]) [for (j = [0 : len(L[i]) - 1]) ofs[i] + j]]); }
+
+// ---------------------------------------------------------------- outlines as points
+// A flat shape as polygons with their +, - and &: ["p", points, box, circle] ["eo", loops] ["+", list] ["-", a, b] ["&", a, b], or ["u"] when it can't be (letters, offset)
+function pnode(P, c) = ["p", P, bbp(P), c];
+function trp(p, m) = m[0] == "m" ? p + m[1] : m[0] == "r" ? rot2(p, m[1]) : m[1] == "y" ? [2 * m[2] - p[0], p[1]] : [p[0], 2 * m[2] - p[1]];
+function trn(c, m) = let(t = c[0]) t == "p" ? pnode([for (p = c[1]) trp(p, m)], is_undef(c[3]) ? undef : [trp(c[3][0], m), c[3][1]]) : t == "eo" ? ["eo", [for (q = c[1]) [for (p = q) trp(p, m)]]]
+  : t == "+" ? ["+", [for (x = c[1]) trn(x, m)]] : t == "u" ? c : [t, trn(c[1], m), trn(c[2], m)];
+function comp(n, shapes) = let(t = n[0])
+  t == "i" ? (let(f = fnd(n[1], shapes)) is_undef(f) ? ["u"] : comp(f[1], shapes))
+  : t == "b" ? (let(a = comp(n[2], shapes), b = comp(n[3], shapes)) (a[0] == "u" || b[0] == "u") ? ["u"] : n[1] == "+" ? ["+", [a, b]] : [n[1], a, b])
+  : t == "eo" ? n
+  : t == "c" ? (let(f = n[1], a = n[2])
+      f == "rect" ? pnode(rect_pts(a)) : f == "polygon" ? pnode(rpoly(a0(a), nv(a, "corner", 0))) : f == "ngon" ? pnode(ngon_pts(a)) : f == "gear" ? pnode(gear_pts(a)) : f == "path" ? pnode(path_pts(a)) : f == "slot" ? pnode(slot_pts(a))
+      : f == "stroke" ? pnode(stroke_pts(a))
+      : f == "circle" ? (let(c = nv(a, "center", [0, 0]), r = has(a, "r") ? nv(a, "r") : nv(a, "d") / 2) pnode(circ_pts(c, r), [c, r]))
+      : f == "ellipse" ? (let(c = nv(a, "center", [0, 0]), w = a0(a), h = a1(a), tu = nv(a, "turn", 0), k = seg(max(w, h) / 2)) pnode([for (i = [0 : k - 1]) c + rot2([w / 2 * cos(360 * i / k), h / 2 * sin(360 * i / k)], tu)]))
+      : f == "move" ? trn(comp(pa(a, 0), shapes), ["m", nv(a, "by", [0, 0])]) : f == "turn" ? trn(comp(pa(a, 0), shapes), ["r", a1(a)])
+      : f == "mirror" ? trn(comp(pa(a, 0), shapes), ["f", idn(na(a, "across")), nv(a, "at", 0)])
+      : (f == "repeat" || f == "spin") ? (let(c = comp(pa(a, 0), shapes), k = nv(a, "count", 1)) c[0] == "u" ? c
+          : ["+", f == "spin" ? [for (i = [0 : 1 : k - 1]) trn(c, ["r", i * nv(a, "step", 360 / k)])] : [for (p = pts2(kv(a, "at", concat([["#", shapes]], E), []))) trn(c, ["m", p])]])
+      : ["u"])
+  : ["u"];
+function inpoly(P, p) = len([for (i = [0 : len(P) - 1]) let(a = P[i], b = P[i == 0 ? len(P) - 1 : i - 1]) if ((a[1] > p[1]) != (b[1] > p[1]) && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]) 1]) % 2 == 1;
+function memb(c, p) = let(t = c[0]) t == "p" ? (p[0] >= c[2][0][0] && p[1] >= c[2][0][1] && p[0] <= c[2][1][0] && p[1] <= c[2][1][1] && inpoly(c[1], p))
+  : t == "eo" ? len([for (q = c[1]) if (inpoly(q, p)) 1]) % 2 == 1 : t == "+" ? len([for (x = c[1]) if (memb(x, p)) 1]) > 0 : t == "-" ? memb(c[1], p) && !memb(c[2], p) : memb(c[1], p) && memb(c[2], p);
+function polys(c) = let(t = c[0]) t == "p" ? [c[1]] : t == "eo" ? c[1] : t == "+" ? [for (x = c[1]) each polys(x)] : concat(polys(c[1]), polys(c[2]));
+function area2(P) = let(v = [for (i = [0 : len(P) - 1]) let(a = P[i], b = P[(i + 1) % len(P)]) a[0] * b[1] - a[1] * b[0]]) v * [for (x = v) 1];
+function tidy(P0) = let(n0 = len(P0), P = [for (i = [0 : n0 - 1]) if (norm(P0[i] - P0[(i + n0 - 1) % n0]) > 1e-4) P0[i]], n = len(P))
+  [for (i = [0 : n - 1]) let(a = P[(i + n - 1) % n], b = P[(i + 1) % n], c = P[i], d1 = u2(c - a), d2 = u2(b - c)) if (abs(cross(d1, d2)) > 1e-4 || d1 * d2 < 0) c];
+// the outline as loops with the inside on the left, or undef
+function loops(c) = c[0] == "u" ? undef : c[0] == "p" ? [tidy(area2(c[1]) < 0 ? [for (i = [len(c[1]) - 1 : -1 : 0]) c[1][i]] : c[1])]
+  : let(G = [for (P = polys(c)) for (i = [0 : len(P) - 1]) let(a = P[i], b = P[(i + 1) % len(P)]) if (norm(b - a) > 1e-4) [a, b, min(a[0], b[0]) - 1e-4, max(a[0], b[0]) + 1e-4, min(a[1], b[1]) - 1e-4, max(a[1], b[1]) + 1e-4]])
+    (len(G) == 0 || len(G) > EDGEMAX) ? undef : let(
+      pcs0 = [for (g = G) let(a = g[0], d = g[1] - a, L = norm(d), nn = [-d[1], d[0]] / L * 2e-4,
+          ts0 = qs(concat([0, 1], [for (h = G) if (h[2] <= g[3] && h[3] >= g[2] && h[4] <= g[5] && h[5] >= g[4]) let(r = h[1] - h[0], den = cross(d, r), w = h[0] - a)
+              each abs(den) > 1e-7 * L * norm(r) ? (let(t = cross(w, r) / den, u = cross(w, d) / den) (t > 0 && t < 1 && u > -1e-5 && u < 1 + 1e-5) ? [t] : [])
+                : abs(cross(d, w)) < 1e-4 * L ? [for (t = [w * d / L / L, (h[1] - a) * d / L / L]) if (t > 0 && t < 1) t] : []])),
+          ts = [for (i = [0 : len(ts0) - 1]) if (i == 0 || (ts0[i] - ts0[i - 1]) * L > 1e-4) ts0[i]])
+        for (i = [0 : 1 : len(ts) - 2]) let(p = a + d * ts[i], q = a + d * ts[i + 1], m = (p + q) / 2, il = memb(c, m + nn), ir = memb(c, m - nn)) if (il != ir) il ? [p, q] : [q, p]],
+      pcs = [for (i = [0 : 1 : len(pcs0) - 1]) if (len([for (j = [0 : 1 : i - 1]) if (norm(pcs0[j][0] - pcs0[i][0]) + norm(pcs0[j][1] - pcs0[i][1]) < 1e-3) 1]) == 0) pcs0[i]],
+      nxt = [for (i = [0 : 1 : len(pcs) - 1]) [for (j = [0 : len(pcs) - 1]) if (norm(pcs[j][0] - pcs[i][1]) < 1e-3) j][0]])
+    (len(pcs) == 0 || isin(undef, nxt)) ? undef : [for (l = loopw(pcs, nxt, [for (i = [0 : len(pcs) - 1]) i])) if (len(l) > 2) tidy(l)];
+function loopw(pcs, nxt, left, acc = []) = len(left) == 0 ? acc : let(s = left[0], w = [for (i = s, k = 0; (k == 0 || i != s) && k <= len(pcs); k = k + 1, i = nxt[i]) i])
+  loopw(pcs, nxt, [for (i = left) if (!isin(i, w)) i], concat(acc, [[for (i = w) pcs[i][0]]]));
+// a corner as [turn > 0 for one that points out, length of the edge after it, is it sharp]
+function corners(P) = let(n = len(P)) [for (i = [0 : n - 1]) let(d1 = u2(P[i] - P[(i + n - 1) % n]), d2 = u2(P[(i + 1) % n] - P[i]), x = cross(d1, d2)) [x, norm(P[(i + 1) % n] - P[i]), abs(x) > SHARP || d1 * d2 < 0]];
+// round(shape, r), or cut its corners (kind 2). A corner whose sides are too short gets a smaller radius, and thin parts stay, as in the kernel.
+function roundnode(tree, r, shapes, kind = 1) = let(c = comp(tree, shapes), L = loops(c))
+  r <= 0 ? tree : is_undef(L) ? (kind == 1 ? ["rnd0", tree, r] : undef)
+  : let(K = [for (P = L) let(n = len(P), V = corners(P), th = [for (i = [0 : n - 1]) V[i][2] ? corner_th(P[i], P[(i + n - 1) % n], P[(i + 1) % n]) : 45],
+          want = [for (i = [0 : n - 1]) (!V[i][2] || th[i] < 0.5) ? 0 : kind == 1 ? r / tan(th[i]) : r],
+          curv = [for (i = [0 : n - 1]) let(j = (i + 1) % n, h = (i + n - 1) % n) want[i] > 0 && ((!V[j][2] && want[i] > 0.998 * V[i][1]) || (!V[h][2] && want[i] > 0.998 * V[h][1]))],
+          fit = [for (i = [0 : n - 1]) let(j = (i + 1) % n, both = want[i] > 0 && want[j] > 0, sum = (curv[i] && !both ? 0 : want[i]) + (curv[j] && !both ? 0 : want[j])) sum > 0.998 * V[i][1] ? 0.998 * V[i][1] / sum : 1])
+        [for (i = [0 : n - 1]) [P[i], P[(i + n - 1) % n], P[(i + 1) % n], want[i] * min(fit[i], fit[(i + n - 1) % n]), curv[i], V[i][0] > 0, want[i]]]],
+      anyc = len([for (k = K) for (v = k) if (v[4]) 1]) > 0,
+      cp = function(v) kind == 1 ? corner_pts(v[0], v[1], v[2], v[3]) : v[3] <= 0 ? [v[0]] : [v[0] + u2(v[1] - v[0]) * v[3], v[0] + u2(v[2] - v[0]) * v[3]])
+    !anyc ? ["eo", [for (k = K) [for (v = k) each cp(v)]]]
+    : kind == 2 ? undef
+    : ["rnd", tree, [for (k = K) for (v = k) if (!v[4] && v[3] > 0 && !v[5]) let(q = cp(v), o = v[0] - u2(u2(v[1] - v[0]) + u2(v[2] - v[0])) * 0.01) concat([o], q)],
+        [for (k = K) for (v = k) if (!v[4] && v[3] > 0 && v[5]) let(q = cp(v), o = v[0] - u2(u2(v[1] - v[0]) + u2(v[2] - v[0])) * 0.01) concat([o], q)],
+        [for (k = K) for (v = k) if (v[4]) let(f = min(1, v[3] / v[6]), q = r * f) [v[0], min(3 * q, 1.3 * max(v[6] * f, q * 0.5)), v[5], q]], r];   // two rounds that share a short side both shrink
+function prep(n, shapes) = let(t = n[0]) t == "b" ? ["b", n[1], prep(n[2], shapes), prep(n[3], shapes)]
+  : (t == "c" && n[1] == "round") ? roundnode(prep(pa(n[2], 0), shapes), a1(n[2]), shapes)
+  : (t == "c" && isin(n[1], ["move", "turn", "mirror", "offset", "repeat", "spin"])) ? ["c", n[1], [for (i = [0 : len(n[2]) - 1]) i == 0 ? ["p", prep(n[2][0][1], shapes)] : n[2][i]]] : n;
+function prepall(raw, i = 0, acc = []) = i >= len(raw) ? acc : prepall(raw, i + 1, concat(acc, [[raw[i][0], prep(raw[i][1], acc)]]));
+function hasnode(n, k) = n[0] == k || (n[0] == "b" && (hasnode(n[2], k) || hasnode(n[3], k))) || (n[0] == "c" && len(n[2]) > 0 && n[2][0][0] == "p" && hasnode(n[2][0][1], k));
+// spread(shape, step:, margin:): the points of a grid that lie in a shape
+function segdist(p, a, b) = let(d = b - a, t = max(0, min(1, (p - a) * d / (d * d)))) norm(p - a - d * t);
+function spread_pts(a, e) = let(sp = fnd("#", e), c = comp(pa(a, 0), is_undef(sp) ? [] : sp[1]), m = kv(a, "margin", e, 0), st = kv(a, "step", e), sg = kv(a, "stagger", e, false),
+    L = c[0] == "p" ? [c[1]] : loops(c), bb = bbp([for (l = L) each l]), o = kv(a, "center", e, (bb[0] + bb[1]) / 2), sx = is_list(st) ? st[0] : st, sy = is_list(st) ? st[1] : sg ? st * sqrt(3) / 2 : st)
+  (is_undef(L) || !is_num(sx) || !is_num(sy) || has(a, "jitter")) ? undef
+  : [for (j = [ceil((bb[0][1] - o[1]) / sy - 1e-6) : 1 : floor((bb[1][1] - o[1]) / sy + 1e-6)]) let(sh = (sg && abs(j) % 2 == 1) ? sx / 2 : 0)
+      for (i = [ceil((bb[0][0] - o[0] - sh) / sx - 1e-6) : 1 : floor((bb[1][0] - o[0] - sh) / sx + 1e-6)]) let(p = o + [i * sx + sh, j * sy])
+        if (!is_undef(c[3]) ? norm(p - c[3][0]) <= c[3][1] - m + 1e-6 : (memb(c, p) && min([for (l = L) for (k = [0 : len(l) - 1]) segdist(p, l[k], l[(k + 1) % len(l)])]) >= m - 1e-6)) p];
+// box around a flat shape: [[x0, y0], [x1, y1]], or undef when it can't be worked out
+function bbp(pts) = [[min([for (p = pts) p[0]]), min([for (p = pts) p[1]])], [max([for (p = pts) p[0]]), max([for (p = pts) p[1]])]];
+function bbu(a, b) = (is_undef(a) || is_undef(b)) ? undef : [[min(a[0][0], b[0][0]), min(a[0][1], b[0][1])], [max(a[1][0], b[1][0]), max(a[1][1], b[1][1])]];
+function bbin(b, a) = b[0][0] > a[0][0] - 1e-6 && b[0][1] > a[0][1] - 1e-6 && b[1][0] < a[1][0] + 1e-6 && b[1][1] < a[1][1] + 1e-6;
+function bbc(c) = let(t = c[0]) t == "u" ? undef : t == "p" ? c[2] : t == "eo" ? bbp([for (q = c[1]) each q]) : t == "+" ? bbp([for (x = c[1]) each bbc(x)])
+  : let(A = bbc(c[1]), B = bbc(c[2])) (t == "-" && bbin(B, [A[0] + [0.01, 0.01], A[1] - [0.01, 0.01]])) ? A : let(L = loops(c)) is_undef(L) ? A : bbp([for (q = L) each q]);
+function bb2(n, shapes) = let(t = n[0])   // the parts of it that have letters or an offset in them
+  t == "rnd" || t == "rnd0" ? bb2(n[1], shapes)
+  : t == "i" ? bb2(fnd(n[1], shapes)[1], shapes)
+  : t == "b" ? (n[1] == "+" ? bbu(bb2(n[2], shapes), bb2(n[3], shapes)) : bb2(n[2], shapes))
+  : (t == "c" && n[1] == "offset") ? (let(b = bb2(pa(n[2], 0), shapes), d = a1(n[2])) is_undef(b) ? undef : [b[0] - [d, d], b[1] + [d, d]])
+  : (t == "c" && n[1] == "move") ? (let(b = bb2(pa(n[2], 0), shapes), d = nv(n[2], "by", [0, 0])) is_undef(b) ? undef : [b[0] + d, b[1] + d])
+  : bbc(comp(n, shapes));
+function bbs(i, k = 0, acc) = let(d = SK[i][4]) k >= len(d) ? acc : bbs(i, k + 1, k == 0 ? bb2(d[k][1], SK[i][2]) : bbu(acc, bb2(d[k][1], SK[i][2])));
+SB = [for (i = [0 : 1 : len(SK) - 1]) len(SK[i][6]) > 0 ? undef : bbs(i)];
+function skbb(i) = SB[i];
+function sktree(i) = let(d = SK[i][4]) len(d) == 1 ? d[0][1] : sumtree(d, len(d) - 1);
+function sumtree(d, k) = k == 0 ? d[0][1] : ["b", "+", sumtree(d, k - 1), d[k][1]];
+// "far away": well past anything the part names, since some parts are metres long
+function nmax(n) = let(t = n[0]) t == "n" ? abs(n[1]) : t == "b" ? max(nmax(n[2]), nmax(n[3])) : t == "neg" ? nmax(n[1]) : t == "l" ? max(concat([0], [for (x = n[1]) nmax(x)]))
+  : (t == "c" || t == "m") ? max(concat([0], [for (x = n[t == "c" ? 2 : 3]) nmax(x[0] == "p" ? x[1] : x[2])])) : 0;
+BIG = max(concat([2000], [for (s = S) if (is_list(s[2])) 3 * nmax(s[2])], [for (o = OVS) 3 * nmax(o[1])], [for (e = E) if (is_num(e[1])) 3 * abs(e[1])], [for (b = SB) if (!is_undef(b)) 3 * max(norm(b[0]), norm(b[1]))]));
+EPS = 0.005 * max(1, BIG / 6000);   // how far a cut starts above the face it is made in
+
+// ---------------------------------------------------------------- planes and faces. A frame is [origin, x, y, out]
+function pl(nm, off) = nm == "xy" ? [[0, 0, off], [1, 0, 0], [0, 1, 0], [0, 0, 1]] : nm == "xz" ? [[0, -off, 0], [1, 0, 0], [0, 0, 1], [0, -1, 0]]
+  : nm == "yz" ? [[off, 0, 0], [0, 1, 0], [0, 0, 1], [1, 0, 0]] : undef;
+function planefr(n, recs) = n[0] == "i" ? pl(n[1], 0) : (n[0] == "c" && n[1] == "mid") ? midplane(n, recs) : (n[0] == "c" && n[1] == "place") ? mkplace(n, recs)
+  : n[0] == "c" ? pl(n[1], is_undef(pa(n[2], 0)) ? 0 : ev(pa(n[2], 0))) : (n[0] == "d" || n[0] == "m") ? facefr(n, recs) : undef;
+function recidx(name, recs, i = 0) = i >= len(recs) ? undef : recs[i][0] == name ? i : recidx(name, recs, i + 1);
+// The kernel gives every flat face its directions by the way it looks, and its [0, 0] is the part's origin moved straight onto it (checked on slanted faces too)
+function dirframe(n, p) = let(x = abs(n[2]) > 0.99999 ? [1, 0, 0] : u3([-n[1], n[0], 0])) [n * (n * p), x, cross(n, x), n];
+DIRS = [["top", [0, 0, 1]], ["bottom", [0, 0, -1]], ["front", [0, -1, 0]], ["back", [0, 1, 0]], ["left", [-1, 0, 0]], ["right", [1, 0, 0]]];
+function far(box, n) = let(k = abs(n[0]) > 0.5 ? 0 : abs(n[1]) > 0.5 ? 1 : 2, v = box[n[k] > 0 ? 1 : 0][k]) is_undef(v) ? undef : v * n[k];   // how far a box reaches along +-x, y or z
+function facefr(n, recs) = n[0] == "m" ? piecefr(n, recs) : let(i = n[1][0] == "i" ? recidx(n[1][1], recs) : undef, r = is_undef(i) ? undef : recs[i], f = n[2], fr = r[3], dn = r[1] == "add" && r[9][0] == "down", dir = fnd(f, DIRS)[1])
+  is_undef(r) ? undef
+  : (r[1] == "addv" || r[1] == "cutv") ? (let(e = r[2][2]) is_undef(e) ? undef : f == "start" ? e[0] : f == "end" ? e[1] : is_undef(dir) ? undef : [for (q = e) if (q[3] * dir > 0.9999) q][0])
+  : (f == "end" || f == "start") ? ((r[1] == "add" && r[2][0] != "pp") ? (((f == "end") != dn) ? dirframe(fr[3], fr[0] + fr[3] * r[5]) : dirframe(-fr[3], fr[0] + fr[3] * r[4])) : undef)
+  : f == "floor" ? ((r[1] == "cut" && r[4] > -BIG / 2) ? dirframe(fr[3], fr[0] + fr[3] * r[4]) : undef)
+  : is_undef(dir) ? undef
+  : let(w = far(r[10], dir), hs = [for (j = [i + 1 : 1 : len(recs) - 1]) let(h = recs[j]) if (h[1] == "half" && abs(h[3][3] * dir) > 0.999 && (h[4] == 0) == (h[3][3] * dir > 0)) h[3][0] * dir])   // a cut above or below a plane moves the face
+    is_undef(w) ? undef : dirframe(dir, dir * min(concat([w], hs)));
+// a face named by its piece, block.side(left) or cut.wall(edge[2]), or by a point near it, slot.walls.near([x, y, z])
+function piecefr(n, recs) = (n[2] == "near" && n[1][0] == "d" && !isside(n[1][2])) ? (let(f = facefr(n[1], recs), p = ev(pa(n[3], 0))) (is_undef(f) || !is_list(p) || len(p) != 3) ? undef : abs((p - f[0]) * f[3]) < 0.01 ? f : undef)
+  : let(sg = pieceseg(n, recs)) is_undef(sg) ? undef : dirframe(sg[2], sg[1]);
+// [record, a point on it, the way it looks, start of the side in the sketch, end of it]
+function pieceseg(n, recs) = let(b = n[1], nm = b[0] == "i" ? b[1] : (b[0] == "d" && isside(b[2])) ? idn(b[1]) : undef, i = is_undef(nm) ? undef : recidx(nm, recs), r = is_undef(i) ? undef : recs[i])
+  (!is_undef(r) && r[1] == "rev" && (n[2] == "side" || n[2] == "wall")) ? (let(k = piecesk(pa(n[3], 0), r)) is_undef(k) ? undef : let(d = u2(k[1] - k[0]), w = [d[1], -d[0]]) abs(w * (r[9][0] == "x" ? [1, 0] : [0, 1])) < 0.9999 ? undef
+    : [r, fromsk(r[3], r[9][0] == "x" ? [k[0][0], r[9][1]] : [r[9][1], k[0][1]]), r[3][1] * w[0] + r[3][2] * w[1], k[0], k[1]])
+  : (is_undef(r) || !(r[1] == "add" || r[1] == "cut") || r[2][0] != "sk") ? undef
+  : n[2] == "near" ? (let(p = ev(pa(n[3], 0)), q = (is_list(p) && len(p) == 3) ? tosk(r[3], p) : undef, L = is_undef(q) ? undef : loops_of(r), g = is_undef(L) ? undef : nearseg(L, q)) is_undef(g) ? undef : segface(r, g[0], g[1]))
+  : (n[2] == "side" || n[2] == "wall") ? (let(k = piecesk(pa(n[3], 0), r)) is_undef(k) ? undef : segface(r, k[0], k[1])) : undef;
+function tosk(fr, p) = [(p - fr[0]) * fr[1], (p - fr[0]) * fr[2]];
+function fromsk(fr, q, t = 0) = fr[0] + fr[1] * q[0] + fr[2] * q[1] + fr[3] * t;
+function segface(r, a, b) = let(d = u2(b - a), o = (r[1] == "cut" ? -1 : 1) * (r[3][1] * d[1] - r[3][2] * d[0])) [r, fromsk(r[3], a, r[4] > -BIG / 2 ? r[4] : 0), o, a, b];
+// the straight side that a point lies on, or else the one whose middle is nearest. undef when that is a curve
+function nearseg(L, q) = let(G = [for (P = L) let(V = corners(P)) for (i = [0 : len(P) - 1]) let(j = (i + 1) % len(P)) [P[i], P[j], segdist(q, P[i], P[j]), norm((P[i] + P[j]) / 2 - q), V[i][2] || V[j][2] || V[i][1] > 4 * min(V[j][1], V[(i + len(P) - 1) % len(P)][1])]],
+    on = min([for (g = G) g[2]]), md = min([for (g = G) g[3]]), g = [for (g = G) if (on < 0.01 ? g[2] == on : g[3] == md) g][0]) g[4] ? g : undef;
+// left, right, top, bottom or edge[i] of a sketch's one rect, polygon or ngon, as written (before its corners are rounded)
+function piecesk(t, r) = let(i = r[2][1], raw = SK[i][5], k = t[0] == "d" ? t[2] : t[0] == "i" ? t[1] : (t[0] == "x" && t[1][0] == "i") ? t[1][1] : (t[0] == "x" && t[1][0] == "d") ? t[1][2] : undef,
+    nm = t[0] == "d" ? idn(t[1]) : (t[0] == "x" && t[1][0] == "d") ? idn(t[1][1]) : undef, sh = is_undef(nm) ? (len(raw) == 1 ? raw[0] : undef) : fnd(nm, raw), c = sh[1],
+    P = (is_undef(c) || c[0] != "c") ? undef : c[1] == "rect" ? [for (x = [0]) let(a = [for (z = c[2]) if (!(z[0] == "k" && z[1] == "corner")) z]) rect_pts(a)][0] : c[1] == "polygon" ? a0(c[2]) : c[1] == "ngon" ? ngon_pts(c[2]) : undef,
+    e = c[1] == "rect" ? [for (q = [["bottom", 0], ["right", 1], ["top", 2], ["left", 3]]) if (q[0] == k) q[1]][0] : k == "edge" ? ev(t[2]) : undef)
+  (is_undef(P) || !is_num(e)) ? undef : let(a = P[e], b = P[(e + 1) % len(P)], cc = area2(P) > 0) cc ? [a, b] : [b, a];
+// a record's outline in its sketch, inside on the left, or undef
+function loops_of(r) = let(p = r[2]) p[0] == "sk" ? loops(comp(sktree(p[1]), SK[p[1]][2])) : p[0] == "t" ? loops(comp(p[1], SK[p[2]][2])) : p[0] == "pp" ? loops(pnode(p[1])) : undef;
+function mm3(v, j) = let(x = [for (p = v) p[j]]) [min(x), max(x)];
+// box around a feature in the part's axes; an entry is undef where it isn't known
+function wbox(fr, a, b, bb) = let(o = fr[0], u = fr[1], v = fr[2], n = fr[3])
+  !is_undef(bb) ? (let(P = [for (x = [bb[0][0], bb[1][0]]) for (y = [bb[0][1], bb[1][1]]) for (z = [a, b]) o + u * x + v * y + n * z],
+      X = mm3(P, 0), Y = mm3(P, 1), Z = mm3(P, 2)) [[X[0], Y[0], Z[0]], [X[1], Y[1], Z[1]]])
+  : (let(P = [o + n * a, o + n * b]) [[for (j = [0 : 2]) abs(n[j]) > 0.999 ? mm3(P, j)[0] : undef], [for (j = [0 : 2]) abs(n[j]) > 0.999 ? mm3(P, j)[1] : undef]]);
+function u3(v) = v / norm(v);
+function mkplace(n, recs) = (n[0] == "c" && n[1] == "place" && has(n[2], "origin") && has(n[2], "z")) ? (let(a = n[2], o = nv(a, "origin"), z = u3(nv(a, "z")), df = dirframe(z, o))
+    !has(a, "x") ? [o, df[1], df[2], z] : let(x0 = nv(a, "x"), x = u3(x0 - z * (x0 * z))) [o, x, cross(z, x), z])
+  : (n[0] == "c" && n[1] == "place" && !is_undef(pa(n[2], 0))) ? (let(f = facefr(pa(n[2], 0), recs), q = nv(n[2], "at", [0, 0])) (is_undef(f) || has(n[2], "x")) ? undef : shiftfr(f, q)) : undef;
+function shiftfr(f, q) = !is_list(q) ? undef : [len(q) == 3 ? q - f[3] * ((q - f[0]) * f[3]) : f[0] + f[1] * q[0] + f[2] * q[1], f[1], f[2], f[3]];
+
+// ---------------------------------------------------------------- features -> records
+// record: [name, kind, profile, frame, a, b, rims, 0, false, extra, box, wedges]
+//   kind "add" "flare" "cut" "keep" "rev" "revcut" "revkeep" "half"
+//   profile ["sk", i] a sketch, ["t", tree, i] a changed outline, ["pp", points], ["c", points, d] round holes, ["k", points, d0, d1] countersinks, ["kk", points, d at the top, d at the bottom] cones
+//   rims: [t, way, kind, size, 1 for the floor of a cutter] with kind 1 round, 2 bevel.  wedges: [frame, kind, size, from, to], one straight edge each
+//   extra: ["down"] or [] on add, [axis, at, angle] on rev, [profile, frame] of the foot on flare
+function rec(name, kind, prof, fr0, a0, b0, extra, bb) = let(fr = [sn(fr0[0]), sd(fr0[1]), sd(fr0[2]), sd(fr0[3])], a = sn(a0), b = sn(b0)) [name, kind, prof, fr, a, b, [], 0, false, extra, wbox(fr, a, b, bb), []];
+function upd(r, i, v) = [for (j = [0 : len(r) - 1]) j == i ? v : r[j]];
+function thread_d(s) = s == "M2" ? 1.6 : s == "M2.5" ? 2.05 : s == "M3" ? 2.5 : s == "M4" ? 3.3 : s == "M5" ? 4.2 : s == "M6" ? 5 : s == "M8" ? 6.8 : s == "M10" ? 8.5 : s == "M12" ? 10.2 : undef;
+function pts2(v) = (is_undef(v) || v == []) ? [] : is_list(v[0]) ? v : [v];
+function revbb(bb, ax, at) = ax == "x" ? (let(r = max(abs(bb[0][1] - at), abs(bb[1][1] - at))) [[bb[0][0], at - r], [bb[1][0], at + r]])
+  : (let(r = max(abs(bb[0][0] - at), abs(bb[1][0] - at))) [[at - r, bb[0][1]], [at + r, bb[1][1]]]);
+// at: from(face_a, 20 mm, face_b, 10 mm): the point on the hole's face that is so far in from each of two faces
+function frompt(a, hf, recs) = let(fa = facefr(pa(a, 0), recs), fb = facefr(pa(a, 2), recs), da = ev(pa(a, 1)), db = ev(pa(a, 3)))
+  (is_undef(hf) || is_undef(fa) || is_undef(fb) || !is_num(da) || !is_num(db)) ? undef
+  : let(u = hf[1], v = hf[2], a11 = u * fa[3], a12 = v * fa[3], a21 = u * fb[3], a22 = v * fb[3],
+        b1 = -da - (hf[0] - fa[0]) * fa[3], b2 = -db - (hf[0] - fb[0]) * fb[3], det = a11 * a22 - a12 * a21)
+    abs(det) < 1e-9 ? undef : [(b1 * a22 - a12 * b2) / det, (a11 * b2 - b1 * a21) / det];
+// returns [records to add, warnings, errors]
+FKEYS = [["thread", ["pitch", "length", "from", "depth", "angle", "root", "hand"]], ["tube", ["along", "d", "bend", "wall"]], ["sweep", ["along", "bend"]], ["loft", []], ["extrude", ["down", "both", "from", "to", "draft"]], ["shell", ["open", "wall", "except"]], ["cut", ["depth", "both", "from", "outside", "above", "below", "axis", "at", "angle", "along", "d", "bend", "loft"]], ["revolve", ["axis", "at", "angle"]],
+  ["hole", ["at", "d", "depth", "counterbore_d", "counterbore_depth", "countersink_d", "countersink_angle", "thread", "thread_depth", "point", "draft"]], ["rib", ["on", "thickness"]],
+  ["mirror", ["across"]], ["repeat", ["count", "by", "at"]], ["spin", ["count", "step", "about"]]];
+FACEKEYS = ["open", "except", "along", "from", "hand", "loft", "to", "above", "below", "across", "about", "axis", "on"];
+function fbad(f, a) = let(k = badkeys(f, a, FKEYS)) len(k) > 0 ? k : [for (i = [0 : 1 : len(a) - 1]) let(x = a[i]) if (x[0] == "k" ? !isin(x[1], FACEKEYS) : (i > 0 || f == "rib")) each vbad(x[0] == "p" ? x[1] : x[2])];
+INSTEAD = [["shell", "shell (cut the inside out with its own sketch)"], ["sculpt", "sculpt (use plain extrudes and revolves)"], ["import", "import of another file"], ["part", "use of another part's file (type its sizes in as params)"], ["split", "split (cut one half away)"],
+  ["fill", "fill (use a revolve for a dome)"], ["lip", "lip (use extrude or cut)"], ["thicken", "thicken"], ["flange", "flange (use two extrudes)"], ["draft", "draft"], ["offset", "offset of faces"], ["delete", "delete of faces"]];
+function mkfeat(name, f, a, recs, frms) =
+  let(s0 = pa(a, 0), si = (!is_undef(s0) && s0[0] == "i") ? skidx(s0[1]) : undef,
+      pn = is_undef(si) ? undef : SK[si][1], nf = (!is_undef(pn) && pn[0] == "i") ? fnd(pn[1], frms) : undef,
+      fr0 = is_undef(si) ? undef : !is_undef(nf) ? nf[1] : planefr(pn, recs), fr = (is_undef(fr0) || is_undef(SK[si][3])) ? fr0 : shiftfr(fr0, ev(SK[si][3])),
+      onface = !is_undef(si) && (SK[si][1][0] == "d" || SK[si][1][0] == "m"),
+      bad = is_undef(si) ? [] : SK[si][6], fb = is_undef(fnd(f, FKEYS)) ? [] : fbad(f, a),
+      bb = is_undef(si) ? undef : skbb(si))
+  isin(f, ["thread", "tube", "sweep", "loft"]) || (f == "cut" && (has(a, "along") || has(a, "loft"))) ? mkbosl(name, f, a, recs, frms)
+  : is_undef(fnd(f, FKEYS)) ? [[], [], [str(name, ": can't draw ", is_undef(fnd(f, INSTEAD)) ? str(f, "()") : fnd(f, INSTEAD)[1])]]
+  : len(fb) > 0 ? [[], [], [str(name, ": can't use ", fb[0])]]
+  : (f == "extrude" || f == "cut" || f == "revolve") && !is_undef(si) && len(bad) > 0 ? [[], [], [str(name, ": can't draw ", bad[0])]]
+  : (f == "extrude" || f == "revolve" || (f == "cut" && !is_undef(s0))) && is_undef(si) ? [[], [], [str(name, ": no sketch called ", idn(s0))]]
+  : (f == "extrude" || f == "revolve" || (f == "cut" && !is_undef(s0))) && is_undef(fr) ? [[], [], [str(name, ": can't find the face or plane of ", SK[si][0])]]
+  : f == "extrude" ? (
+      let(tf = has(a, "to") ? facefr(na(a, "to"), recs) : undef, tt = is_undef(tf) ? undef : (tf[0] - fr[0]) * fr[3],
+            h = !has(a, "to") ? a1(a) : (is_undef(tf) || !sameaxis(tf, fr) || (tt > 0) == nv(a, "down", false)) ? undef : abs(tt), fo = nv(a, "from", 0), dn = nv(a, "down", false), bo = nv(a, "both", false),
+            lo = bo ? -h / 2 : dn ? -fo - h : fo, hi = bo ? h / 2 : dn ? -fo : fo + h)
+        is_num(h) ? [[let(q = rec(name, "add", ["sk", si], fr, lo, hi, (dn && !bo) ? ["down"] : [], bb), dr = nv(a, "draft", 0)) dr == 0 ? q : upd(q, 6, bo ? [[0, -1, 3, hi, 0, tan(dr)], [0, 1, 3, -lo, 0, tan(dr)]] : dn ? [[hi, 1, 3, hi - lo, 0, tan(dr)]] : [[lo, -1, 3, hi - lo, 0, tan(dr)]])], [], []] : [[], [], [str(name, has(a, "to") ? ": can't find the flat face it goes to" : ": extrude needs a height")]])
+  : f == "revolve" ? (let(ax = idn(na(a, "axis")), at = nv(a, "at", 0), rb = is_undef(bb) ? undef : revbb(bb, ax, at),
+        rr = is_undef(rb) ? BIG : ax == "x" ? (rb[1][1] - rb[0][1]) / 2 : (rb[1][0] - rb[0][0]) / 2)
+      [[rec(name, "rev", ["sk", si], fr, -rr, rr, [ax, at, nv(a, "angle", 360)], rb)], [], []])
+  : f == "cut" ? (
+      (has(a, "above") || has(a, "below")) ? (let(up = has(a, "above"), pf = planefr(up ? na(a, "above") : na(a, "below"), recs))
+          is_undef(pf) ? [[], [], [str(name, ": can't find that plane")]] : [[rec(name, "half", [], pf, up ? 0 : -BIG, up ? BIG : 0, [], undef)], [], []])
+      : has(a, "along") ? (let(P = nv(a, "along"), d = nv(a, "d"))
+          (!is_undef(s0) || !is_list(P) || len(P) != 2 || len(P[0]) != 3 || !is_num(d)) ? [[], [], [str(name, ": cut along a line that bends (only two points and d: work)")]]
+          : let(z = u3(P[1] - P[0]), df = dirframe(z, P[0])) [[rec(name, "cut", ["c", [[0, 0]], d], [P[0], df[1], df[2], z], 0, norm(P[1] - P[0]), [], undef)], [], []])
+      : is_undef(s0) ? [[], [], [str(name, ": cut needs a sketch, or above:, below: or along:")]]
+      : has(a, "axis") ? [[rec(name, nv(a, "outside", false) ? "revkeep" : "revcut", ["sk", si], fr, -BIG, BIG, [idn(na(a, "axis")), nv(a, "at", 0), nv(a, "angle", 360)], undef)], [], []]
+      : let(d = nv(a, "depth"), fo = nv(a, "from", 0), bo = nv(a, "both", false), out = nv(a, "outside", false),
+            lo = is_undef(d) ? -BIG : bo ? -d / 2 : -fo - d, hi = is_undef(d) ? (onface ? EPS : BIG) : bo ? d / 2 : -fo + EPS)
+        [[rec(name, out ? "keep" : "cut", ["sk", si], fr, lo, hi, [], undef)], [], []])
+  : f == "hole" ? (let(tg = s0, named = tg[0] == "i" ? fnd(tg[1], frms) : undef,
+        hf = !is_undef(named) ? named[1] : (tg[0] == "d" || tg[0] == "m") ? facefr(tg, recs) : undef,
+        th = has(a, "thread") ? thread_d(nv(a, "thread")) : undef, d = has(a, "d") ? nv(a, "d") : th,
+        atn = na(a, "at"), pts0 = (!is_undef(atn) && atn[0] == "c" && atn[1] == "from") ? [frompt(atn[2], hf, recs)] : pts2(nv(a, "at", [0, 0])),
+        pts = is_undef(hf) ? pts0 : [for (q = pts0) (is_list(q) && len(q) == 3) ? [(q - hf[0]) * hf[1], (q - hf[0]) * hf[2]] : q],   // a point of the part, moved straight onto the face
+        dp = nv(a, "depth"), top = is_undef(named) ? EPS : BIG, pt = nv(a, "point"), dr = nv(a, "draft", 0),
+        cbd = nv(a, "counterbore_d"), cbh = nv(a, "counterbore_depth", 0), csd = nv(a, "countersink_d"), csa = nv(a, "countersink_angle", 90))
+      is_undef(hf) ? [[], [], [str(name, ": can't find the face for this hole")]]
+      : !is_num(d) ? [[], [], [str(name, ": hole needs d or a metric thread size")]]
+      : len(pts[0]) != 2 ? [[], [], [str(name, ": hole points need two numbers")]]
+      : (dr != 0 && (!is_num(dp) || is_undef(named) == false)) ? [[], [], [str(name, ": hole with draft: needs a depth and a flat face")]]
+      : [concat([rec(name, "cut", dr != 0 ? ["kk", pts, d + 2 * dp * tan(dr), d] : ["c", pts, d], hf, is_undef(dp) ? -BIG : -dp, dr != 0 ? 0 : top, [], undef)],
+          (is_num(pt) && is_num(dp)) ? [rec(str(name, "#pt"), "cut", ["kk", pts, d, 0], hf, -dp - d / 2 / tan(pt / 2), -dp + 0.001, [], undef)] : [],
+          is_num(cbd) ? [rec(str(name, "#cb"), "cut", ["c", pts, cbd], hf, -cbh, top, [], undef)] : [],
+          is_num(csd) ? [rec(str(name, "#cs"), "cut", ["k", pts, csd, d], hf, -(csd - d) / 2 / tan(csa / 2), EPS, [], undef)] : []),
+        has(a, "thread") ? [str(name, ": thread drawn as a plain ", d, " mm hole")] : [], []])
+  : f == "shell" ? mkshell(name, a, recs)
+  : f == "rib" ? mkrib(name, a, recs)
+  : [[], [], [str(name, ": can't draw ", f)]];
+
+function mkshell(name, a, recs) = let(w = nv(a, "wall"), on = na(a, "open"), r = recs[0], f = (is_undef(on) || on[0] != "d") ? undef : facefr(on, recs), ex = na(a, "except"))
+  (len(recs) != 1 || r[1] != "add" || len(r[11]) > 0) ? fail(name, "shell works right after one extrude, before anything else is added or cut (or cut the inside out with its own sketch)")
+  : !is_num(w) ? fail(name, "shell needs a wall") : (is_undef(f) || !sameaxis(f, r[3])) ? fail(name, "shell needs open: one flat end of the extrude")
+  : let(up = f[3] * r[3][3] > 0, ex1 = (is_undef(ex) || ex[0] != "l" || len(ex[1]) != 1 || ex[1][0][0] != "l") ? undef : ex[1][0][1], ef = is_undef(ex1) ? undef : facefr(ex1[0], recs), ok = is_undef(ex) || (!is_undef(ef) && sameaxis(ef, r[3]) && ef[3] * f[3] < 0))
+    !ok ? fail(name, "shell except: works only for the closed end") : len([for (m = r[6]) if (m[2] == 3) 1]) > 0 ? fail(name, "shell of a drafted extrude")
+    : let(fl = is_undef(ex) ? w : ev(ex1[1]), z = up ? r[4] + fl : r[5] - fl, way = up ? -1 : 1,
+          rm = [for (m = r[6]) if (m[1] == way) let(s = m[2] == 1 ? m[3] - w : m[3] - 0.5858 * w) if (s > 0.01) [z, way, m[2], s, 1]])
+      (len(r[6]) > 0 && abs(fl - w) > 1e-6) ? fail(name, "shell except: beside a rounded edge")
+      : [[upd(rec(name, "cut", ["in", r[2], w], r[3], up ? z : r[4] - EPS, up ? r[5] + EPS : z, [], undef), 6, rm)], [], []];
+// ---------------------------------------------------------------- threads, tubes, sweeps and lofts, on BOSL2
+// BOSL2 (BSD-2, on MakerWorld as 2.0.716) does the helix, the bends and the skins. The rules that make them equal to 3D Builds were
+// measured on its kernel: thread form, helix start, which corner of an outline meets which, how a smooth loft or spline runs.
+WORLD = [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]];
+// ends: [a point on the first end, its way out, a point on the last end, its way out]
+function solidrec(name, cut, vnfs, ends) = [rec(name, cut ? "cutv" : "addv", ["v", vnfs, is_undef(ends) ? undef : [dirframe(sd(u3(ends[1])), ends[0]), dirframe(sd(u3(ends[3])), ends[2])]], WORLD, 0, 0, [], undef)];
+function fail(name, why) = [[], [], [str(name, ": ", why)]];
+function csum(v, i = 0, acc = [0]) = i >= len(v) ? acc : csum(v, i + 1, concat(acc, [acc[i] + v[i]]));
+// weights that carry sections at t to the place x: a line, a parabola or a cubic through all of them; a not-a-knot cubic from five on
+function wbasis(t) = len(t) <= 4 ? [] : let(n = len(t)) [for (i = [0 : n - 1]) let(y = [for (j = [0 : n - 1]) i == j ? 1 : 0]) [y, splm(t, y, false)]];   // solved once per loft
+function wts(t, x, wb) = let(n = len(t)) n <= 4 ? [for (i = [0 : n - 1]) prodl([for (j = [0 : n - 1]) if (j != i) (x - t[j]) / (t[i] - t[j])])]
+  : [for (b = wb) spleval(t, b[0], b[1], x)];
+function prodl(v, i = 0, a = 1) = i >= len(v) ? a : prodl(v, i + 1, a * v[i]);
+// second derivatives of the cubic spline through (t, y); natural ends, or not-a-knot
+function splm(t, y, nat) = let(n = len(t), h = [for (i = [0 : n - 2]) t[i + 1] - t[i]],
+    A = [for (i = [0 : n - 1]) [for (j = [0 : n - 1]) i == 0 ? (nat ? (j == 0 ? 1 : 0) : j == 0 ? h[1] : j == 1 ? -h[0] - h[1] : j == 2 ? h[0] : 0)
+        : i == n - 1 ? (nat ? (j == n - 1 ? 1 : 0) : j == n - 1 ? h[n - 3] : j == n - 2 ? -h[n - 2] - h[n - 3] : j == n - 3 ? h[n - 2] : 0)
+        : j == i - 1 ? h[i - 1] : j == i ? 2 * (h[i - 1] + h[i]) : j == i + 1 ? h[i] : 0]],
+    b = [for (i = [0 : n - 1]) (i == 0 || i == n - 1) ? y[0] * 0 : 6 * ((y[i + 1] - y[i]) / h[i] - (y[i] - y[i - 1]) / h[i - 1])]) linear_solve(A, b);
+function spleval(t, y, m, x) = let(k = max(concat([0], [for (i = [0 : len(t) - 2]) if (x >= t[i]) i])), h = t[k + 1] - t[k], a = (t[k + 1] - x) / h, b = 1 - a)
+  a * y[k] + b * y[k + 1] + ((a * a * a - a) * m[k] + (b * b * b - b) * m[k + 1]) * h * h / 6;
+function splval(t, y, x, nat) = spleval(t, y, splm(t, y, nat), x);
+// a smooth curve through points. In space: natural ends, by distance. In a sketch: not-a-knot, by the root of the distance
+function smooth_pts(P, flat, per = 18) = len(P) < 3 ? P : let(s = [for (i = [0 : len(P) - 2]) norm(P[i + 1] - P[i])], t = csum(flat ? [for (x = s) sqrt(x)] : s), n = len(P))
+  (flat && n == 3) ? [for (i = [0 : 2 * per]) let(x = t[2] * i / 2 / per, w = wts(t, x, [])) w[0] * P[0] + w[1] * P[1] + w[2] * P[2]]
+  : let(m = splm(t, P, !flat || n < 4)) [for (i = [0 : n - 2]) for (k = [0 : per - 1]) spleval(t, P, m, t[i] + (t[i + 1] - t[i]) * k / per), P[n - 1]];
+// carry a ring of points along a path, square to it: at each corner the ring is slid onto the plane that halves the turn
+function along(ring, path, i = 1, acc) = let(acc = is_undef(acc) ? [ring] : acc) i >= len(path) ? acc
+  : let(d = u3(path[i] - path[i - 1]), d2 = i < len(path) - 1 ? u3(path[i + 1] - path[i]) : d, n = u3(d + d2))
+    along(ring, path, i + 1, concat(acc, [[for (q = acc[i - 1]) q + d * (((path[i] - q) * n) / (d * n))]]));
+function ringat(p, d, r) = let(f = dirframe(d, p), k = seg(r)) [for (i = [0 : k - 1]) p + r * (cos(360 * i / k) * f[1] + sin(360 * i / k) * f[2])];
+function closedpath(P) = norm(P[0] - P[len(P) - 1]) < 1e-6;
+function around(ring, P) = let(n = len(P), d = u3(P[1] - P[0]), m = u3(u3(P[n - 1] - P[n - 2]) + d), rows = along([for (q = ring) q + d * (((P[0] - q) * m) / (d * m))], [for (i = [0 : n - 2]) P[i]]), f = P[n - 1] - P[n - 2], e = u3(f))
+  outw(vnf_vertex_array([for (i = [0 : n - 2]) i < n - 2 ? rows[i] : let(d1 = u3(P[n - 2] - P[n - 3]), k = u3(d1 + e)) [for (q = rows[n - 3]) q + d1 * (((P[n - 2] - q) * k) / (d1 * k))]], caps = false, col_wrap = true, row_wrap = true, style = "min_edge"));
+function carried(ring, P) = closedpath(P) ? around(ring, P) : skinned(along(ring, P));
+function skinned(rows) = outw(vnf_vertex_array(rows, caps = true, col_wrap = true, style = "min_edge"));
+function outw(v) = vnf_volume(v) < 0 ? vnf_reverse_faces(v) : v;
+function helixpts(a) = let(d = nv(a, "d"), p = nv(a, "pitch"), n = nv(a, "turns")) (!is_num(d) || !is_num(p) || !is_num(n)) ? undef : [d, p, n];
+// the axis a helix winds about, as a frame whose x is where a wire starts
+function hframe(a, frms) = let(b = na(a, "about"), w = idn(b)) is_undef(b) || w == "z" ? WORLD : w == "x" ? [[0, 0, 0], [0, 1, 0], [0, 0, 1], [1, 0, 0]] : w == "y" ? [[0, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 1, 0]]
+  : !is_undef(w) ? fnd(w, frms)[1] : mkplace(b);
+function hwalk(fr, g, z) = [fr[0] + fr[3] * z, cos(g) * fr[1] + sin(g) * fr[2], cos(g) * fr[2] - sin(g) * fr[1], fr[3]];
+// the path of along:, as points: a list (with its corners bent), a spline, or undef
+function pathof(a, d) = let(n = na(a, "along")) (!is_undef(n) && n[0] == "c" && n[1] == "spline") ? (let(P = a0(n[2])) (is_list(P) && len(P) > 2 && norm(P[0] - P[len(P) - 1]) > 0.01) ? smooth_pts(P, false) : undef)
+  : (is_undef(n) || n[0] == "c") ? undef : let(P = nv(a, "along"), b = nv(a, "bend")) (!is_list(P) || len(P) < 2 || len(P[0]) != 3) ? undef : len(P) == 2 ? P
+    : !is_num(b) ? undef : b < 0.001 ? P : closedpath(P) ? undef : round_corners(P, r = b, closed = false, $fn = 72);
+function mktube(name, cut, a, frms) = let(d = nv(a, "d"), w = nv(a, "wall"), n = na(a, "along"), hx = !is_undef(n) && n[0] == "c" && n[1] == "helix")
+  !is_num(d) ? fail(name, "needs d")
+  : hx ? (let(h = helixpts(n[2]), fr = hframe(n[2], frms), s = idn(na(n[2], "hand")) == "left" ? -1 : 1) (is_undef(h) || is_undef(fr) || is_num(w)) ? fail(name, "can't draw this helix (one pitch, one number of turns, no wall:)")
+      : let(k = 48, m = ceil(abs(h[2]) * k), r = h[0] / 2, L = h[1] / 360, kk = seg(d / 2), t = 180 / PI,
+          rows = [for (i = [0 : m]) let(g = 360 * h[2] * i / m, f = hwalk(fr, s * g, L * g), tg = u3(s * f[2] * r + f[3] * h[1] / 2 / PI), b = cross(tg, f[1])) [for (j = [0 : kk - 1]) f[0] + f[1] * r + d / 2 * (cos(360 * j / kk) * f[1] + sin(360 * j / kk) * b)]])
+        [solidrec(name, cut, [skinned(rows)]), [], []])
+  : let(P = pathof(a, d)) is_undef(P) ? fail(name, "can't follow this path (give points with bend:, or a spline)")
+  : closedpath(P) ? (is_num(w) ? fail(name, "a closed tube can't have a wall") : [solidrec(name, cut, [around(ringat(P[0], u3(P[1] - P[0]), d / 2), P)]), [], []])
+  : let(o = skinned(along(ringat(P[0], u3(P[1] - P[0]), d / 2), P)), e0 = u3(P[1] - P[0]) * 0.02, z = len(P) - 1, e1 = u3(P[z] - P[z - 1]) * 0.02, Q = [for (i = [0 : z]) i == 0 ? P[0] - e0 : i == z ? P[z] + e1 : P[i]])
+    [solidrec(name, cut, is_num(w) ? [o, skinned(along(ringat(Q[0], e0 / norm(e0), d / 2 - w), Q))] : [o], [P[0], -e0, P[z], e1]), [], []];
+function one_loop(si) = let(L = loops(comp(sktree(si), SK[si][2]))) (is_undef(L) || len(L) != 1) ? undef : L[0];
+function skframe(si, recs, frms) = let(pn = SK[si][1], nf = pn[0] == "i" ? fnd(pn[1], frms) : undef, f = !is_undef(nf) ? nf[1] : planefr(pn, recs)) (is_undef(f) || is_undef(SK[si][3])) ? f : shiftfr(f, ev(SK[si][3]));
+function mksweep(name, cut, a, recs, frms) = let(s0 = pa(a, 0), si = (!is_undef(s0) && s0[0] == "i") ? skidx(s0[1]) : undef, fr = is_undef(si) ? undef : skframe(si, recs, frms), ok = !is_undef(fr) && len(SK[si][6]) == 0, n = na(a, "along"))
+  !ok ? fail(name, len(SK[si][6]) > 0 ? str("can't draw ", SK[si][6][0]) : "can't find the sketch it sweeps")
+  : let(L = one_loop(si)) is_undef(L) ? fail(name, "sweeps one outline without holes")
+  : let(R0 = [for (q = L) fromsk(fr, q)])
+    (n[0] == "c" && n[1] == "helix") ? (let(p = nv(n[2], "pitch"), T = nv(n[2], "turns"), hf = hframe(n[2], frms), s = idn(na(n[2], "hand")) == "left" ? -1 : 1) (!is_num(p) || !is_num(T) || is_undef(hf)) ? fail(name, "can't draw this helix (one pitch, one number of turns)")
+      : let(m = ceil(abs(T) * 72), loc = [for (q = R0) [(q - hf[0]) * hf[1], (q - hf[0]) * hf[2], (q - hf[0]) * hf[3]]],
+          rows = [for (i = [0 : m]) let(g = 360 * T * i / m, f = hwalk(hf, s * g, p * g / 360)) [for (q = loc) f[0] + f[1] * q[0] + f[2] * q[1] + f[3] * q[2]]])
+        [solidrec(name, cut, [skinned(rows)]), [], []])
+    : let(P = pathof(a, undef)) is_undef(P) ? fail(name, "can't follow this path (give points with bend:, or a spline)") : [solidrec(name, cut, [carried(R0, P)], closedpath(P) ? undef : [P[0], P[0] - P[1], P[len(P) - 1], P[len(P) - 1] - P[len(P) - 2]]), [], []];
+// ---- lofts: an outline as its corners, each with the points that round it, so that corner meets corner whatever the radii
+function arc_n(P, A, B, r, k) = let(a = u2(A - P), b = u2(B - P), th = corner_th(P, A, B)) (r <= 0 || th < 0.5 || th > 89.5) ? [for (i = [0 : k]) P]
+  : let(c = P + u2(a + b) * r / sin(th), t1 = P + a * r / tan(th), t2 = P + b * r / tan(th), g = atan2(t1[1] - c[1], t1[0] - c[0]), e = ((atan2(t2[1] - c[1], t2[0] - c[0]) - g + 540) % 360) - 180) [for (i = [0 : k]) c + r * [cos(g + e * i / k), sin(g + e * i / k)]];
+function vgroups(P, rad, k) = let(n = len(P)) [for (i = [0 : n - 1]) arc_n(P[i], P[(i + n - 1) % n], P[(i + 1) % n], is_list(rad) ? (is_undef(rad[i]) ? 0 : rad[i]) : rad, k)];
+function tgroups(g, m) = is_undef(g) ? undef : g[0] == "o" ? (m[0] == "f" ? undef : ["o", trp(g[1], m), g[2], g[3], g[4] + (m[0] == "r" ? m[1] : 0)]) : ["g", [for (v = g[1]) [for (q = v) trp(q, m)]]];
+// ["g", corners] or ["o", centre, rx, ry, turn]
+function outl(n, shapes) = n[0] == "i" ? (let(f = fnd(n[1], shapes)) is_undef(f) ? undef : outl(f[1], shapes)) : n[0] != "c" ? undef
+  : let(f = n[1], a = n[2], cr = nv(a, "corner", 0), K = 8)
+    f == "rect" ? (let(w = a0(a), h = a1(a), c = nv(a, "center", [0, 0]), tu = nv(a, "turn", 0)) ["g", [for (v = vgroups([[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]], cr, K)) [for (q = v) rot2(q, tu) + c]]])
+    : f == "polygon" ? (let(P = a0(a)) ["g", vgroups(area2(P) < 0 ? [for (i = [len(P) - 1 : -1 : 0]) P[i]] : P, area2(P) < 0 && is_list(cr) ? [for (i = [len(P) - 1 : -1 : 0]) cr[i]] : cr, (is_list(cr) || cr > 0) ? K : 0)])
+    : (f == "ngon" || f == "gear") ? ["g", vgroups(f == "gear" ? gear_pts(a) : ngon_pts(a), 0, 0)] : f == "circle" ? (let(r = has(a, "r") ? nv(a, "r") : nv(a, "d") / 2) ["o", nv(a, "center", [0, 0]), r, r, 0])
+    : f == "ellipse" ? ["o", nv(a, "center", [0, 0]), a0(a) / 2, a1(a) / 2, nv(a, "turn", 0)]
+    : f == "move" ? tgroups(outl(pa(a, 0), shapes), ["m", nv(a, "by", [0, 0])]) : f == "turn" ? tgroups(outl(pa(a, 0), shapes), ["r", a1(a)])
+    : f == "path" ? (let(P = path_pts(a), z = len(P) - 1, Q = norm(P[z] - P[0]) < 1e-4 ? [for (i = [0 : z - 1]) P[i]] : P) ["g", [for (q = area2(Q) < 0 ? [for (i = [len(Q) - 1 : -1 : 0]) Q[i]] : Q) [q]]]) : undef;
+function flatg(g) = [for (v = g[1]) each v];
+function mid2(P) = let(b = bbp(P)) (b[0] + b[1]) / 2;
+function unwrap(v, i = 1, acc) = let(acc = is_undef(acc) ? [v[0]] : acc) i >= len(v) ? acc : unwrap(v, i + 1, concat(acc, [acc[i - 1] + ((v[i] - acc[i - 1] + 540) % 360 + 360) % 360 - 180]));
+// the angles at which a circle meets the corners of the outline G it is lofted to
+function angs(G, cx) = unwrap([for (q = flatg(G)) atan2(q[1] - cx[1], q[0] - cx[0])]);
+// M: into how many pieces each side is cut, so that a circle facing a long straight side stays round
+function subd(P, M) = let(n = len(P)) [for (i = [0 : n - 1]) for (j = [0 : M[i] - 1]) P[i] + (P[(i + 1) % n] - P[i]) * j / M[i]];
+function rowof(o, A, M) = o[0] == "g" ? subd(flatg(o), M) : let(n = len(A)) [for (i = [0 : n - 1]) for (j = [0 : M[i] - 1]) let(b = i == n - 1 ? A[0] + 360 : A[i + 1], g = A[i] + (b - A[i]) * j / M[i] - o[4]) o[1] + rot2([o[2] * cos(g), o[3] * sin(g)], o[4])];
+function mkloft(name, cut, a, recs, frms) = let(ln = cut ? na(a, "loft") : pa(a, 0), ids = (!is_undef(ln) && ln[0] == "l") ? [for (x = ln[1]) x[0] == "i" ? skidx(x[1]) : undef] : [undef])
+  (isin(undef, ids) || len(ids) < 2) ? fail(name, "loft needs a list of two or more sketches")
+  : let(F = [for (i = ids) skframe(i, recs, frms)], O = [for (i = ids) outl(sktree(i), SK[i][2])], bad = [for (i = ids) each SK[i][6]], n = len(ids))
+    len(bad) > 0 ? fail(name, str("can't draw ", bad[0])) : isin(undef, F) ? fail(name, "can't find the plane of one of its sketches")
+    : isin(undef, O) ? fail(name, "lofts only rect, circle, ellipse, polygon, ngon or path outlines, without holes")
+    : let(gs = [for (o = O) if (o[0] == "g") o], anyo = len(gs) < n, cnt = [for (g = gs) len(flatg(g))], G = gs[0])
+      (len(gs) > 0 && min(cnt) != max(cnt)) ? fail(name, "its outlines have different numbers of corners: give them the same")
+      : len([for (i = [1 : n - 1]) if (F[i][3] * F[0][3] < 0.05) 1]) > 0 ? fail(name, "loft round a bend: use a sweep")
+      : let(A = len(gs) == 0 ? [for (i = [0 : 95]) i * 3.75] : angs(G, mid2(flatg(G))), m = [for (i = [0 : len(A) - 1]) (anyo && len(gs) > 0) ? max(1, ceil(abs((i == len(A) - 1 ? A[0] + 360 : A[i + 1]) - A[i]) / 3.75)) : len(A) <= 40 ? 6 : 1],   // a side that twists is a curved face: several pieces
+          rows = [for (i = [0 : n - 1]) [for (q = rowof(O[i], A, m)) fromsk(F[i], q)]],
+          t = csum([for (i = [0 : n - 2]) norm(fromsk(F[i + 1], mid2(rowof(O[i + 1], A, m))) - fromsk(F[i], mid2(rowof(O[i], A, m))))]),
+          flat = n == 2 && !anyo && len([for (j = [0 : len(rows[0]) - 1]) let(k = (j + 1) % len(rows[0]), u = rows[0][k] - rows[0][j], v = rows[1][k] - rows[1][j]) if (norm(cross(u, v)) > 1e-4 * (1 + norm(u) * norm(v))) 1]) == 0,
+          per = flat ? 1 : n == 2 ? 10 : 14, X = concat([for (i = [0 : n - 2]) for (k = [0 : per - 1]) t[i] + (t[i + 1] - t[i]) * k / per], [t[n - 1]]), wb = wbasis(t), W = [for (x = X) wts(t, x, wb)],
+          out = [for (w = W) [for (j = [0 : len(rows[0]) - 1]) w * [for (r = rows) r[j]]]])
+        let(dz = fromsk(F[n - 1], mid2(rowof(O[n - 1], A, m))) - fromsk(F[0], mid2(rowof(O[0], A, m))), s0 = F[0][3] * dz > 0 ? 1 : -1, s1 = F[n - 1][3] * dz > 0 ? 1 : -1) [solidrec(name, cut, [skinned(out)], [F[0][0], -s0 * F[0][3], F[n - 1][0], s1 * F[n - 1][3]]), [], []];
+// ---- threads: the round face it goes on, as [a point on the axis, axis, a direction across it, radius, low end, high end, inside?]
+function roundloop(P) = let(b = bbp(P), c = (b[0] + b[1]) / 2, r = norm(P[0] - c)) (len(P) >= 24 && max([for (q = P) abs(norm(q - c) - r)]) < 0.002 * r + 0.001) ? [c, r, area2(P) < 0] : undef;
+function rounds(r) = r[2][0] == "c" ? [for (q = r[2][1]) [q, r[2][2] / 2, true]] : let(L = loops_of(r)) is_undef(L) ? [] : [for (P = L) let(o = roundloop(P)) if (!is_undef(o)) [o[0], o[1], r[1] == "cut" ? !o[2] : o[2]]];
+function roundface(n, recs) = let(m = n[0] == "m", nm = m ? (n[1][0] == "d" ? idn(n[1][1]) : idn(n[1])) : idn(n[1]), k = is_undef(nm) ? undef : recidx(nm, recs), r = is_undef(k) ? undef : recs[k])
+  (!is_undef(r) && r[1] == "rev" && m && (n[2] == "side" || n[2] == "wall")) ? (let(q = piecesk(pa(n[3], 0), r), x = r[9][0] == "x") is_undef(q) ? undef : let(i = x ? 1 : 0, j = 1 - i, h = q[0][i] - r[9][1], d = q[1] - q[0]) abs(q[1][i] - q[0][i]) > 1e-4 ? undef
+      : [fromsk(r[3], x ? [0, r[9][1]] : [r[9][1], 0]), x ? r[3][1] : r[3][2], x ? r[3][2] : r[3][1], abs(h), min(q[0][j], q[1][j]), max(q[0][j], q[1][j]), (x ? -d[0] : d[1]) * h < 0])
+  : (is_undef(r) || !(r[1] == "add" || r[1] == "cut") || (m && n[2] != "near") || (!m && !isside(n[2]))) ? undef
+  : let(C = rounds(r), p = m ? ev(pa(n[3], 0)) : undef, q = is_list(p) ? tosk(r[3], p) : undef, D = [for (c = C) is_undef(q) ? 0 : abs(norm(q - c[0]) - c[1])], g = [for (i = [0 : 1 : len(C) - 1]) if (D[i] == min(D)) C[i]])
+    (len(g) != 1) ? undef : let(ext = [for (j = [0 : 1 : len(recs) - 1]) let(s = recs[j]) if (s[1] == "add" && abs(s[3][3] * r[3][3]) > 0.999) let(w = s[3][3] * r[3][3], o = (s[3][0] - r[3][0]) * r[3][3]) each [o + w * s[4], o + w * s[5]]])
+      let(c = fromsk(r[3], g[0][0]), lo = r[4] < -BIG / 2 ? min(ext) : r[4], hi = r[5] > BIG / 2 ? max(ext) : min(r[5], max(concat([r[4]], ext))),
+          S = g[0][2] ? [] : [for (s = recs) if (s[1] == "add" && s[0] != r[0] && abs(s[3][3] * r[3][3]) > 0.9999) let(w = s[3][3] * r[3][3], o = (s[3][0] - r[3][0]) * r[3][3], e = [o + w * s[4], o + w * s[5]], q = tosk(s[3], c)) if (len([for (y = rounds(s)) if (!y[2] && norm(y[0] - q) < 0.005 && abs(y[1] - g[0][1]) < 0.005) 1]) > 0) [min(e), max(e)]], E2 = runon(lo, hi, S))
+      [c, r[3][3], r[3][1], g[0][1], E2[0], E2[1], g[0][2]];
+function runon(lo, hi, S) = let(l = min(concat([lo], [for (s = S) if (s[0] < lo && s[1] > lo - 0.005) s[0]])), h = max(concat([hi], [for (s = S) if (s[1] > hi && s[0] < hi + 0.005) s[1]]))) (l == lo && h == hi) ? [lo, hi] : runon(l, h, S);
+// does something wider stand at the far end of the rod (or a floor in the hole)? The thread then starts half a pitch from it, and does not run out
+function isshut(recs, c, far, up, inn) = let(y = cross(c[1], c[2]), n = len([for (g = [0 : 3]) let(q = c[0] + c[1] * (far - up * 0.05) + (cos(90 * g + 10) * c[2] + sin(90 * g + 10) * y) * c[3] * (inn ? 0.97 : 1.03)) if (len([for (r = recs) if (inrec(r, q)) 1]) > 0) 1])) n == 4;
+function inrec(r, p) = r[1] == "add" ? (let(z = (p - r[3][0]) * r[3][3]) z > r[4] && z < r[5] && inloops(r, tosk(r[3], p)))
+  : r[1] == "rev" ? (let(x = r[9][0] == "x", o = fromsk(r[3], x ? [0, r[9][1]] : [r[9][1], 0]), a = x ? r[3][1] : r[3][2], h = (p - o) * a, d = norm(p - o - h * a), k0 = r[3][x ? 1 : 2] * r[3][0], b = r[10])
+      inloops(r, x ? [h, r[9][1] + d] : [r[9][1] + d, h]) || inloops(r, x ? [h, r[9][1] - d] : [r[9][1] - d, h])) : false;
+function inloops(r, q) = let(c = r[2][0] == "sk" ? comp(sktree(r[2][1]), SK[r[2][1]][2]) : ["u"]) c[0] == "u" ? false : memb(c, q);
+function mkthread(name, a, recs) = let(c = is_undef(pa(a, 0)) ? undef : roundface(pa(a, 0), recs), p = nv(a, "pitch"), fn = na(a, "from"), ff = is_undef(fn) ? undef : facefr(fn, recs))
+  !is_num(p) ? fail(name, "thread needs a pitch") : is_undef(c) ? fail(name, "can't find the round face of this thread (use name.sides on a plain rod, or name.wall on a round hole)")
+  : is_undef(ff) ? fail(name, "thread needs from: a flat end of its rod or hole") : abs(ff[3] * c[1]) < 0.999 ? fail(name, "thread needs from: a flat end of its rod or hole")
+  : let(inn = c[6], L = nv(a, "length"), dep = nv(a, "depth", p * (inn ? 0.5413 : 0.6134)), an = nv(a, "angle", 60), ro = nv(a, "root", p / (inn ? 8 : 6)), lh = idn(na(a, "hand")) == "left",
+      top = (ff[0] - c[0]) * c[1], up = ff[3] * c[1] > 0 ? 1 : -1, far = up > 0 ? c[4] : c[5], span = abs(top - far), shut = isshut(recs, c, far, up, inn), full = !is_num(L) || (shut ? L > span - p / 2 : L + ro / 2 + dep * tan(an / 2) > span),
+      z0 = (full && shut) ? far + up * p / 2 : full ? far - up * (1 + (is_undef(THREAD_TURN) ? (inn ? 0.04 : 0.1125) : THREAD_TURN)) * p : top - up * L, len = abs(top - z0) + 1.5 * p, sg = inn ? -1 : 1, e = 0.02 * c[3] + 0.05, w = ro / 2 + (dep + e) * tan(an / 2),
+      V = spiral_sweep([[-sg * dep, -ro / 2], [sg * e, -w], [sg * e, w], [-sg * dep, ro / 2]], h = len, r = c[3], turns = (lh ? -1 : 1) * len / p, $fn = 96),
+      z = c[1] * up, x = c[2], y = cross(z, x), o = c[0] + c[1] * (z0 + up * len / 2))
+    2 * w > p + 2 * e ? fail(name, "its groove is wider than its pitch") : [[let(k = solidrec(name, true, [[[for (q = V[0]) o + x * q[0] + y * q[1] + z * q[2]], V[1]]])[0]) upd(k, 9, [[c[0] + c[1] * far, x, y, z], span + 2 * p, 4 * c[3]])], [], []];
+function mkbosl(name, f, a, recs, frms) = let(fb = fbad(f, a), cut = f == "cut")
+  len(fb) > 0 ? fail(name, str("can't use ", fb[0])) : f == "thread" ? mkthread(name, a, recs) : (f == "loft" || has(a, "loft")) ? mkloft(name, cut, a, recs, frms)
+  : (f == "tube" || (cut && is_undef(pa(a, 0)))) ? mktube(name, cut, a, frms) : mksweep(name, cut, a, recs, frms);
+// rib([p, q], on: plane, thickness:) between two flat faces at right angles: the triangle that the line and the two faces close
+function mkrib(name, a, recs) = let(on = na(a, "on"), pf = is_undef(on) ? undef : planefr(on, recs), P = a0(a), w = nv(a, "thickness"),
+    no = [[], [], [str(name, ": can't draw this rib (extrude a polygon instead)")]])
+  (is_undef(pf) || !is_list(P) || len(P) != 2 || !is_num(w)) ? no
+  : let(p = fromsk(pf, P[0]), q = fromsk(pf, P[1]),
+      on1 = function(p, q) [for (r = recs) if (r[1] == "add") for (d = DIRS) let(v = far(r[10], d[1])) if (abs(d[1] * pf[3]) < 0.001 && !is_undef(v) && abs(p * d[1] - v) < 0.01 && q * d[1] > v + 0.01 && inbox(p, r[10])) d[1]],
+      np = on1(p, q), nq = on1(q, p))
+    (len(np) == 0 || len(nq) == 0 || abs(np[0] * nq[0]) > 0.001) ? no
+    : let(c = p + nq[0] * ((q - p) * nq[0]), c2 = q + np[0] * ((p - q) * np[0]), P2 = [tosk(pf, p), tosk(pf, q), tosk(pf, c), tosk(pf, c2)], cn = P2[2] + (P2[3] - P2[2]) * 0)
+      // the corner lies on both faces: from q's face at p's height, or the other way round
+      let(k = tosk(pf, p + nq[0] * ((q - p) * nq[0]) ), o = u2(k - P2[0]) * 0.01 + u2(k - P2[1]) * 0.01, T0 = [P2[0] - u2(P2[1] - k) * 0.01, P2[0], P2[1], P2[1] - u2(P2[0] - k) * 0.01, k + o])
+        [[rec(name, "add", ["pp", area2(T0) > 0 ? T0 : [for (i = [4 : -1 : 0]) T0[i]]], pf, -w / 2, w / 2, [], bbp(T0))], [], []];
+function inbox(p, b) = len([for (j = [0 : 2]) if (!is_undef(b[0][j]) && (p[j] < b[0][j] - 0.01 || p[j] > b[1][j] + 0.01)) 1]) == 0;
+// copies of features: mirror(f, across: plane), repeat(f, count:, by:) or repeat(f, at: points), spin(f, count:, about: x y or z).
+// A copy is the original's records again with the frame moved, added where the copy line stands. Returns [records to add, warnings, errors]
+function cnames(n) = n[0] == "i" ? [n[1]] : (n[0] == "b" && n[1] == "+") ? concat(cnames(n[2]), cnames(n[3])) : [undef];
+function isrec(r, names) = len([for (nm = names) if (r[0] == nm || r[0] == str(nm, "#cb") || r[0] == str(nm, "#cs") || r[0] == str(nm, "#pt")) 1]) > 0;
+function v3(p) = len(p) == 2 ? [p[0], p[1], 0] : p;
+function rotv(w, ax, g) = ax == "x" ? [w[0], w[1] * cos(g) - w[2] * sin(g), w[1] * sin(g) + w[2] * cos(g)]
+  : ax == "y" ? [w[0] * cos(g) + w[2] * sin(g), w[1], -w[0] * sin(g) + w[2] * cos(g)] : [w[0] * cos(g) - w[1] * sin(g), w[0] * sin(g) + w[1] * cos(g), w[2]];
+function flipv(w, m) = w - 2 * (w * m) * m;
+// tf: ["t", by] moved, ["r", axis, angle] turned about an axis through the origin, ["m", point, normal] mirrored
+function tfr(fr, tf) = tf[0] == "t" ? [fr[0] + tf[1], fr[1], fr[2], fr[3]]
+  : tf[0] == "r" ? [for (w = fr) rotv(w, tf[1], tf[2])]
+  : [tf[1] + flipv(fr[0] - tf[1], tf[2]), flipv(fr[1], tf[2]), flipv(fr[2], tf[2]), flipv(fr[3], tf[2])];
+function copyrec(r, name, tf) = let(fr = tfr(r[3], tf), bb0 = r[2][0] == "sk" ? skbb(r[2][1]) : r[2][0] == "pp" ? bbp(r[2][1]) : r[2][0] == "t" ? skbb(r[2][2]) : undef,
+    bb = (is_undef(bb0) || r[1] == "cut" || r[1] == "keep" || r[1] == "half") ? undef : (r[1] == "rev") ? revbb(bb0, r[9][0], r[9][1]) : (r[1] == "add") ? bb0 : undef)
+  [str(name, r[0][len(r[0]) - 3] == "#" ? str("#", r[0][len(r[0]) - 2], r[0][len(r[0]) - 1]) : ""), r[1], r[2], fr, r[4], r[5], r[6], r[7], r[8], r[1] == "flare" ? [r[9][0], tfr(r[9][1], tf)] : r[9], wbox(fr, r[4], r[5], bb), [for (w = r[11]) concat([tfr(w[0], tf)], [for (i = [1 : 4]) w[i]])]];
+function midplane(n, recs) = let(fa = facefr(pa(n[2], 0), recs), fb = facefr(pa(n[2], 1), recs))
+  (is_undef(fa) || is_undef(fb)) ? undef : [(fa[0] + fb[0]) / 2, fb[1], fb[2], fb[3]];
+function mkcopy(name, f, a, recs) =
+  let(names = cnames(pa(a, 0)), src = [for (r = recs) if (isrec(r, names)) r],
+      bad = [for (r = src) if (!isin(r[1], ["add", "addv", "cutv", "flare", "cut", "rev", "revcut", "half"])) r[0]], fb = fbad(f, a))
+  len(fb) > 0 ? [[], [], [str(name, ": can't use ", fb[0])]] :
+  (len(src) == 0 || isin(undef, names)) ? [[], [], [str(name, ": can't find the feature to copy")]]
+  : len(bad) > 0 ? [[], [], [str(name, ": can't copy ", bad[0])]]
+  : f == "mirror" ? (let(pn = na(a, "across"), pf = is_undef(pn) ? undef : (pn[0] == "c" && pn[1] == "mid") ? midplane(pn, recs) : planefr(pn, recs))
+      is_undef(pf) ? [[], [], [str(name, ": can't find the plane to mirror across")]]
+      : [[for (r = src) copyrec(r, name, ["m", pf[0], pf[3]])], [], []])
+  : f == "repeat" ? (let(pts = has(a, "at") ? nv(a, "at") : undef, by = nv(a, "by"), c = nv(a, "count"),
+        offs = is_list(pts) ? [for (i = [1 : 1 : len(pts) - 1]) v3(pts[i]) - v3(pts[0])] : (is_list(by) && is_num(c)) ? [for (i = [1 : 1 : c - 1]) i * v3(by)] : undef)
+      (is_undef(offs) || len([for (o = offs) if (!is_num(o[0] + o[1] + o[2])) 1]) > 0) ? [[], [], [str(name, ": repeat needs count and by, or a list of points")]]
+      : [[for (o = offs) for (r = src) copyrec(r, name, ["t", o])], [], []])
+  : (let(c = nv(a, "count"), ax = idn(na(a, "about")), st = nv(a, "step", is_num(c) ? 360 / c : undef))
+      (!is_num(c) || !is_num(st) || !isin(ax, ["x", "y", "z"])) ? [[], [], [str(name, ": spin needs count and about: x, y or z")]]
+      : [[for (i = [1 : 1 : c - 1]) for (r = src) copyrec(r, name, ["r", ax, i * st])], [], []]);
+// Rounded and beveled edges change the records made so far. What can't be drawn is left sharp, always with a note that says so.
+function isflat(f) = !is_undef(fnd(f, DIRS)) || isin(f, ["end", "start", "floor"]);
+function isside(f) = isin(f, ["sides", "side", "wall", "walls"]);
+function sameaxis(fa, fb) = abs(fa[3] * fb[3]) > 0.9999;
+EFLAGS = ["vertical", "horizontal", "straight", "circular", "convex", "concave"];
+// what an edges() argument names: [feature, face word or "" for all of it, the tree] with undef for a feature that can't be followed
+function erefs(n, recs) = let(t = n[0]) t == "b" ? concat(erefs(n[2], recs), erefs(n[3], recs))
+  : t == "i" ? (isin(n[1], EFLAGS) && is_undef(recidx(n[1], recs)) ? [] : [[n[1], "", n]])
+  : (t == "m" && n[2] == "side" && n[1][0] == "i" && rimpiece(pa(n[3], 0), n[1][1], recs)) ? [[n[1][1], "sides", n]]
+  : t == "d" ? [[idn(n[1]), n[2], n]] : (t == "m" && (n[2] == "side" || n[2] == "wall" || n[2] == "near")) ? [[n[1][0] == "d" ? idn(n[1][1]) : idn(n[1]), "piece", n]] : [[undef, "", n]];
+// block.side(outline.rim) or block.side(outline): every side that shape made, when it is the only one in the sketch
+function rimpiece(t, nm, recs) = let(i = recidx(nm, recs), r = is_undef(i) ? undef : recs[i]) !is_undef(r) && r[2][0] == "sk" && len(SK[r[2][1]][4]) == 1
+  && ((t[0] == "d" && t[2] == "rim") || (t[0] == "i" && (t[1] == "rim" || !is_undef(fnd(t[1], SK[r[2][1]][4])))));
+function esum(e) = (e[0] == "b" && e[1] == "+") ? concat(esum(e[2]), esum(e[3])) : [e];
+function mkedge(name, kind, a, recs) = let(what = kind == 1 ? "rounded edge" : "beveled edge", size = a1(a), extra = [for (x = a) if (x[0] == "k" && x[1] != "run_on") x[1]],
+    sharp = function(why) [recs, [str(name, ": ", what, " left sharp (", why, ")")]])
+  len(extra) > 0 ? sharp(str(extra[0], ": is not read here")) : is_list(size) ? sharp("two sizes on one edge") : !is_num(size) ? sharp("its size can't be worked out") : size <= 0 ? [recs, []]
+  : edgeall(name, kind, size, what, esum(pa(a, 0)), recs, []);
+function edgeall(name, kind, size, what, es, recs, notes, i = 0) = i >= len(es) ? [recs, notes]
+  : let(r = edge1(name, kind, size, es[i], recs)) edgeall(name, kind, size, what, es, is_list(r) ? r : recs, is_list(r) ? notes : concat(notes, [str(name, ": ", what, " left sharp (", r, ")")]), i + 1);
+// one edges(...): the new records, or words for why not
+function edge1(name, kind, s, e, recs) =
+  (e[0] != "c" || e[1] != "edges") ? "not an edges(...)"
+  : let(ea = [for (x = e[2]) if (x[0] == "p") x[1]], near = nv(e[2], "near"), args = [for (x = ea) if (len(erefs(x, recs)) > 0 || x[0] != "i") erefs(x, recs)],
+      flags = [for (x = ea) for (q = ids(x)) if (isin(q, EFLAGS) && is_undef(recidx(q, recs))) q], lost = [for (g = args) for (r = g) if (is_undef(r[0]) || is_undef(recidx(r[0], recs))) r],
+      flat0 = [for (g = args) len([for (r = g) if (!isflat(r[1])) 1]) == 0], whole0 = [for (g = args) len([for (r = g) if (!isside(r[1]) && r[1] != "") 1]) == 0],
+      sw = len(args) == 2 && whole0[0] && flat0[1], A = sw ? args[1] : args[0], B = sw ? args[0] : args[1])
+    len([for (g = args) for (r = g) for (q = recs) if (q[0] == r[0] && len([for (m = q[6]) if (m[2] == 3) 1]) > 0) 1]) > 0 ? "beside a drafted side"
+    : len(args) == 0 ? (is_list(near) && len(near) == 3 ? nearedge(name, kind, s, near, flags, recs) : "an edge picked only by near: a point")
+    : len(lost) > 0 ? (is_undef(lost[0][0]) ? "a name in its edges can't be followed" : str("no feature called ", lost[0][0]))
+    : (isin("vertical", flags) && !is_undef(near) == false && len(args) == 1 && len(flags) == 1) ? edgevert(kind, s, A, recs)
+    : (len([for (f = flags) if (f != "convex" && f != "concave") 1]) > 0) ? str("edges picked by ", flags[0])
+    : len(args) > 2 ? "more than two sets of faces"
+    : (len(args) == 1 && whole0[0]) ? (len(flags) == 1 && flags[0] == "concave" && len(A) == 1 && is_undef(near) ? fillall(name, kind, s, recidx(A[0][0], recs), recs) : "all edges of a feature at once")
+    : let(FA = [for (r = A) facefr(r[2], recs)])
+      isin(undef, FA) ? (len([for (r = A) if (!isflat(r[1])) 1]) > 0 ? "neither side of that edge is a flat end of an extrude" : "can't find that flat face")
+      : (len([for (r = A) if (!isflat(r[1])) 1]) > 0 || (!is_undef(B) && len([for (r = B) if (!isside(r[1]) && r[1] != "") 1]) > 0) || !is_undef(near)) ?
+        (is_undef(B) ? (is_undef(near) ? edgerim(name, kind, s, A, FA, undef, flags, recs) : "near: needs both faces of the edge, one of them flat") : edgepairs(name, kind, s, A, FA, B, near, flags, recs))
+      : edgerim(name, kind, s, A, FA, B, flags, recs);
+// every inside corner of one extrude that nothing else touches
+function fillall(name, kind, s, k, recs) = let(r = recs[k], L = r[1] == "add" ? loops_of(r) : undef)
+  (is_undef(L) || len([for (j = [0 : len(recs) - 1]) if (j != k && (rkind(recs[j]) != 1 || is_undef(recs[j][10]) || boxmeet(recs[j][10], r[10]))) 1]) > 0) ? "inside edges next to other features"
+  : let(I = [for (P = L) let(n = len(P), V = corners(P)) for (i = [0 : n - 1]) if (V[i][2] && V[i][0] < 0) [P[(i + n - 1) % n], P[i], P[(i + 1) % n]]]) len(I) == 0 ? "no inside edges found" : fillstep(name, kind, s, r, I, recs);
+function fillstep(name, kind, s, r, I, recs, i = 0) = i >= len(I) ? recs : let(q = fillcorner(name, kind, s, r, I[i], recs)) is_string(q) ? q : fillstep(name, kind, s, r, I, q, i + 1);
+function cornerof(r, q) = [for (P = loops_of(r)) let(n = len(P)) for (i = [0 : n - 1]) if (norm(P[i] - q) < 0.01) [P[(i + n - 1) % n], P[i], P[(i + 1) % n]]][0];
+function isinside(r, q) = let(C = cornerof(r, q)) !is_undef(C) && cross(C[1] - C[0], C[2] - C[1]) < 0;
+// an inside corner along one extrude: fill it. C: the outline's point before, at and after the corner
+function fillcorner(name, kind, s, r, C, recs) = let(th = corner_th(C[1], C[0], C[2]), d = kind == 1 ? s / tan(th) : s, A = corner_pts(C[1], C[0], C[2], d), k = len(A) - 1, in = u2(u2(C[0] - C[1]) + u2(C[2] - C[1])), P = kind == 1 ? A : [A[0], A[k]],
+    m = [for (z = [0.02, 0.5, 0.98]) for (f = [0.1, 0.9]) fromsk(r[3], C[1] + in * f * norm(P[floor(len(P) / 2)] - C[1]), r[4] + z * (r[5] - r[4]))])
+  (th < 5 || th > 85) ? "where two sides nearly run on" : (d > norm(C[0] - C[1]) || d > norm(C[2] - C[1])) ? "it is larger than the side beside it"
+  : (len(r[6]) > 0 || len(r[11]) > 0) ? "beside an end that is already rounded"
+  : len([for (q = recs) if (q[0] != r[0]) for (p = m) if (q[1] == "add" ? inrec(q, p) : q[1] == "cut" ? incut(q, p) : rkind(q) != 1) 1]) > 0 ? "another feature shares that corner"
+  : concat(recs, [rec(name, "add", ["pp", concat([C[1] - in * 0.01, P[0] + (C[1] - in * 0.01 - C[1])], P, [P[len(P) - 1] - in * 0.01])], r[3], r[4], r[5], [], bbp(P))]);
+function incut(r, p) = let(z = (p - r[3][0]) * r[3][3]) z > r[4] && z < r[5] && (r[2][0] == "c" ? len([for (c = r[2][1]) if (norm(tosk(r[3], p) - c) < r[2][2] / 2) 1]) > 0 : r[2][0] != "sk" || inloops(r, tosk(r[3], p)));
+// one edge picked only by a point on it: an upright corner of one extrude, or a straight edge of one of its ends. Anything less plain is left sharp
+function nearedge(name, kind, s, p, flags, recs) = let(no = "an edge picked only by near: a point",
+    H = [for (r = recs) if (r[1] == "add" || r[1] == "cut") let(z = (p - r[3][0]) * r[3][3], q = tosk(r[3], p)) if (z > r[4] - 0.01 && z < r[5] + 0.01) let(L = loops_of(r), d = is_undef(L) ? [0] : [for (P = L) for (i = [0 : len(P) - 1]) segdist(q, P[i], P[(i + 1) % len(P)])]) if (min(d) < 0.01) [r, z, q, L]])
+  (len(H) != 1 || H[0][0][1] != "add" || is_undef(H[0][3])) ? no
+  : let(r = H[0][0], z = H[0][1], q = H[0][2], c = [for (P = H[0][3]) let(n = len(P)) for (i = [0 : n - 1]) if (norm(P[i] - q) < 0.01) [P[(i + n - 1) % n], P[i], P[(i + 1) % n]]], ends = abs(z - r[4]) < 0.01 ? -1 : abs(z - r[5]) < 0.01 ? 1 : 0)
+    (len(c) == 1 && ends == 0 && cross(c[0][1] - c[0][0], c[0][2] - c[0][1]) < 0) ? fillcorner(name, kind, s, r, c[0], recs)
+    : (len(c) == 1 && ends == 0) ? (let(f = segface(r, c[0][0], c[0][1]), g = segface(r, c[0][1], c[0][2])) pair1(name, kind, s, r[0], dirframe(f[2], f[1]), r[0], dirframe(g[2], g[1]), undef, flags, recs))
+    : (len(c) == 0 && ends != 0) ? pair1(name, kind, s, r[0], ends > 0 ? dirframe(r[3][3], r[3][0] + r[3][3] * r[5]) : dirframe(-r[3][3], r[3][0] + r[3][3] * r[4]), r[0], 0, p, flags, recs) : no;
+// vertical edges of an upright feature: round the corners of its outline
+function edgevert(kind, s, A, recs) = let(nm = [for (r = A) r[0]], bare = len([for (r = A) if (!isside(r[1])) 1]) > 0, src = [for (r = recs) if (isin(r[0], nm)) r],
+    others = [for (r = recs) if (!isin(r[0], nm) && r[2][0] != "c" && r[2][0] != "k" && r[2][0] != "kk" && !(len(src) == 1 && inside_xy(truebox(r), src[0][10], s))) 1], T = [for (r = src) (r[2][0] == "sk" && abs(r[3][3][2]) > 0.999 && (r[1] == "cut" || (r[1] == "add" && len(others) == 0))) ? roundnode(sktree(r[2][1]), s, SK[r[2][1]][2], kind) : undef])
+  len([for (r = src) if (r[1] == "cut" && runsout(r, recs, s)) 1]) > 0 ? "the corners of a cut that runs out of the part"
+  : (len(src) == 0 || isin(undef, T)) ? "vertical edges next to other shapes" : [for (r = recs) isin(r[0], nm) ? upd(r, 2, ["t", [for (i = [0 : len(src) - 1]) if (src[i][0] == r[0]) T[i]][0], r[2][1]]) : r];
+// how far a record really reaches, cuts too
+function truebox(r) = r[1] == "add" || r[1] == "rev" || r[1] == "flare" ? r[10] : ((r[2][0] == "sk" || r[2][0] == "t") && r[1] == "cut") ? wbox(r[3], r[4], r[5], skbb(r[2][0] == "sk" ? r[2][1] : r[2][2]))
+  : (r[2][0] == "c" || r[2][0] == "k" || r[2][0] == "kk") ? (let(b = bbp(r[2][1]), h = [r[2][2], r[2][2]] / 2) wbox(r[3], r[4], r[5], [b[0] - h, b[1] + h])) : undef;
+function inside_xy(b, a, s) = !is_undef(b) && !is_undef(a) && len([for (j = [0, 1]) if (is_undef(b[0][j]) || is_undef(a[0][j]) || b[0][j] < a[0][j] + s || b[1][j] > a[1][j] - s) 1]) == 0;
+// does a cutter end within s of the outside of the part? Then it has no wall there, and rounding it would be wrong
+function runsout(r, recs, s) = let(b = truebox(r), A = [for (q = recs) if (q[1] == "add" || q[1] == "rev") q[10]]) is_undef(b) ? false
+  : len([for (d = DIRS) if (abs(d[1] * r[3][3]) < 0.001) let(x = far(b, d[1]), y = [for (q = A) let(z = far(q, d[1])) if (!is_undef(z)) z]) if (!is_undef(x) && len(y) > 0 && x > max(y) - 0.01 && x < max(y) + s) 1]) > 0;
+// another body that shares the face at one end of r and reaches its edge: the edge is then not r's own
+function shares(r, o, n, s) = (o[1] == "add" || o[1] == "rev") && o[0] != r[0] && !is_undef(far(o[10], n)) && abs(far(o[10], n) - far(r[10], n)) < 0.01 && boxmeet(o[10], r[10])
+  && len([for (d = DIRS) if (abs(d[1] * n) < 0.001) let(x = far(o[10], d[1]), y = far(r[10], d[1])) if (is_undef(x) || is_undef(y) || x > y - s) 1]) > 0;
+function deep(a, b, s) = len([for (j = [0 : 2]) if (min(a[1][j], b[1][j]) - max(a[0][j], b[0][j]) < s) 1]) == 0;
+function boxmeet(a, b, g = 0.01) = is_undef(a) || is_undef(b) || len([for (j = [0 : 2]) if (!is_undef(a[0][j]) && !is_undef(b[0][j]) && (a[0][j] > b[1][j] + g || b[0][j] > a[1][j] + g)) 1]) == 0;
+// whole rims: flat faces A (frames FA) against all the sides of B, or against everything when B is undef
+function edgerim(name, kind, s, A, FA, B, flags, recs, i = 0) = i >= len(A) ? recs
+  : let(ff = FA[i], a = recs[recidx(A[i][0], recs)], own = A[i][1] == "floor", bn = is_undef(B) ? undef : [for (r = B) r[0]],
+      trims = [for (j = [recidx(A[i][0], recs) + 1 : 1 : len(recs) - 1]) if (isin(recs[j][1], ["keep", "revkeep"]) || (recs[j][1] == "half" && abs(recs[j][3][3] * ff[3]) < 0.99)) 1],
+      done = [for (r = recs) rimon(name, kind, s, r, a, ff, own, is_undef(bn) ? undef : isin(r[0], bn) || isin(r[0], [for (n = bn) str(n, "#cs")]), is_undef(bn) ? "" : [for (q = B) if (q[0] == r[0]) q[1]][0], flags)],
+      no = [for (d = done) if (is_string(d)) d], hit = [for (j = [0 : 1 : len(recs) - 1]) if (is_list(done[j])) recs[j][0]],
+      miss = [for (n = is_undef(bn) ? [A[i][0]] : bn) if (!isin(n, hit)) n],
+      halfcut = a[1] == "add" && sameaxis(a[3], ff) && abs((ff[0] - a[3][0]) * a[3][3] - (ff[3] * a[3][3] > 0 ? a[5] : a[4])) > 0.01)
+    len(trims) > 0 ? "the outline was trimmed by a later cut" : halfcut && (is_undef(bn) || isin(a[0], bn)) ? edgecutoff(name, kind, s, A, FA, B, flags, recs, i)
+    : len([for (j = [0 : len(recs) - 1]) if (is_list(done[j]) && done[j][0] == "same" && recs[j][1] == "add" && sameaxis(recs[j][3], ff) && max([for (v = ff[3]) abs(v)]) > 0.9999)
+        for (o = recs) if (shares(recs[j], o, ff[3], s) && !(isin(o[0], hit) && deep(o[10], recs[j][10], s))) 1]) > 0 ? "another feature shares that face up to its edge"
+    : (own && runsout(a, recs, s)) ? "the floor of a cut that runs out of the part"
+    : len(no) > 0 ? no[0] : len(miss) > 0 ? str("where ", A[i][0], " meets ", miss[0])
+    : let(chg = [for (j = [0 : len(recs) - 1]) (is_list(done[j]) && done[j][0] == "same") ? done[j][1] : recs[j]], add = [for (d = done) if (is_list(d) && d[0] == "new") each d[1]])
+      edgerim(name, kind, s, A, FA, B, flags, concat(chg, add), i + 1);
+// the face was moved by cut(above:) or cut(below:): shorten the body to it first
+function edgecutoff(name, kind, s, A, FA, B, flags, recs, i) = let(k = recidx(A[i][0], recs), a = recs[k], t = (FA[i][0] - a[3][0]) * a[3][3])
+  edgerim(name, kind, s, A, FA, B, flags, [for (j = [0 : len(recs) - 1]) j == k ? upd(a, FA[i][3] * a[3][3] > 0 ? 5 : 4, t) : recs[j]], i);
+// what one record gets: undef nothing, ["same", record], ["new", records], or words
+function rimon(name, kind, s, r, a, ff, own, want, how, flags) = let(fr = r[3], ax = sameaxis(fr, ff), t = (ff[0] - fr[0]) * fr[3], way = ff[3] * fr[3] > 0 ? 1 : -1, named = r[0] == a[0], free = is_undef(want),
+    cvx = !isin("concave", flags), ccv = !isin("convex", flags), rim = [t, way, kind, s])
+  want == false || r[1] == "half" ? undef
+  : r[1] == "revcut" || r[1] == "keep" || r[1] == "revkeep" ? (want == true ? "the sides of a turned or outside cut" : undef)
+  : r[1] == "cut" ? (
+      own ? (named && (free || want) ? (r[2][0] != "sk" && r[2][0] != "c" && r[2][0] != "t") || len([for (q = r[6]) if (abs(q[3]) + s > r[5] - r[4]) 1]) > 0 ? "the floor of a cone, or two edges that meet" : ["same", upd(r, 6, concat(r[6], [[r[4], -1, kind, s, 1]]))] : undef)
+      : ax ? ((way > 0 ? t <= r[5] + 0.01 && t > r[4] + 0.01 : t >= r[4] - 0.01 && t < r[5] - 0.01) ?
+          ((r[2][0] == "k" || r[2][0] == "kk") ? (boxmeet(truebox(r), a[10]) && abs(t) < 0.01 ? "the rim of a countersink" : undef) : cvx ? ["same", upd(r, 6, concat(r[6], [rim]))] : undef) : undef)
+      : want == true ? "a cut that goes through the face sideways" : let(b = truebox(r)) (boxmeet(b, a[10], -0.01) && !is_undef(b) && abs(max([for (j = [0 : 2]) abs(ff[3][j])]) - 1) < 1e-4 && far(b, ff[3]) > ff[0] * ff[3] + 0.01 && -far(b, -ff[3]) < ff[0] * ff[3] - 0.01) ? "a cut crosses that face" : undef)
+  : r[1] == "add" ? (
+      ax ? let(top = way > 0 ? r[5] : r[4], bot = way > 0 ? r[4] : r[5])
+        abs(t - top) < 0.01 ? (cvx && (named || want == true || free) ? ["same", upd(r, 6, concat(r[6], [rim]))] : undef)
+        : (way * (top - t) > 0.01 && way * (t - bot) > -0.01 && !named) ? ((!ccv || !boxmeet(truebox(r), a[10])) ? undef : flare(name, kind, s, r[2], fr, t, way, a, ff))
+        : undef
+      : named ? (cvx ? let(w = sidefacewedges(r, ff, kind, s)) is_undef(w) ? "all round a side face" : ["same", upd(r, 11, concat(r[11], w))] : undef)
+      : (!ccv || (free && !boxmeet(r[10], a[10]))) ? undef
+      : let(x = crossing(r, ff, s)) (free && x == 0) ? undef : !is_list(x) ? "where two shapes meet at a slope or a curve"
+        : (how == "sides" || how == "side") ? "along some sides of a feature" : flare(name, kind, s, ["pp", x], ff, 0, 1, a, ff))
+  : r[1] == "rev" ? (let(ra = r[9][0] == "x" ? fr[1] : fr[2], hit = abs(ff[3] * ra) > 0.9999, q = (hit && named) ? revrim(r, ff, kind, s) : undef)
+      named ? (is_undef(q) ? "the rim of this turned shape" : ["same", q]) : want == true || boxmeet(r[10], a[10]) ? "where a turned shape meets it" : undef)
+  : undef;
+// a rounded or beveled foot where a feature stands on a flat face, cut off at the edge of that face
+function flare(name, kind, s, prof, fr, t, way, a, ff) = let(foot = sameaxis(a[3], ff) && a[1] == "add" ? [a[2], a[3]] : a[1] == "add" ? sideface(a, ff) : undef)
+  is_undef(foot) ? "where a feature meets a turned or slanted face"
+  : ["new", [[name, "flare", prof, fr, way > 0 ? t - 0.005 : t - s, way > 0 ? t + s : t + 0.005, [[t, -way, kind, s]], 0, false, foot, [[undef, undef, undef], [undef, undef, undef]], []]]];
+// the rectangle that a side of an extrude makes in its own plane: [profile, frame]
+function sideface(a, ff) = let(sg = facesegs(a, ff)) (is_undef(sg) || len(sg) != 1) ? undef : let(P = [for (q = [[0, 4], [1, 4], [1, 5], [0, 5]]) tosk(ff, fromsk(a[3], sg[0][q[0]], a[q[1]]))]) [["pp", P], ff];
+// sides of a record's outline that lie in the plane ff, as [start, end, start is a sharp corner, end is, angle inside at the start, at the end]
+function facesegs(r, ff) = let(L = loops_of(r)) is_undef(L) ? undef : [for (P = L) let(n = len(P), V = corners(P)) for (i = [0 : n - 1]) let(j = (i + 1) % n, p = P[i], q = P[j], f = segface(r, p, q))
+    if (abs((fromsk(r[3], p) - ff[0]) * ff[3]) < 0.005 && abs((fromsk(r[3], q) - ff[0]) * ff[3]) < 0.005 && f[2] * ff[3] > 0.9999) [p, q, V[i][2] && V[i][0] > 0, V[j][2] && V[j][0] > 0, 2 * corner_th(p, P[(i + n - 1) % n], q), 2 * corner_th(q, p, P[(j + 1) % n]), n]];
+function runout(s, ang) = ang > 90.01 ? s * tan(ang - 90) + 0.01 : 0.01;
+// the sliver along one side at the end t of an extrude
+function endwedge(r, sg, t, way, kind, s) = (!sg[2] || !sg[3]) ? undef : let(d = u2(sg[1] - sg[0])) [[fromsk(r[3], sg[0], t), r[3][1] * d[1] - r[3][2] * d[0], way * r[3][3], r[3][1] * d[0] + r[3][2] * d[1]], kind, s, -runout(s, sg[4]), norm(sg[1] - sg[0]) + runout(s, sg[5])];
+// the sliver along the corner between two sides of an extrude, both flat
+function cornerwedge(r, p, n1, n2, kind, s) = abs(n1 * n2) > 0.001 ? undef : [[fromsk(r[3], p), n1, n2, r[3][3]], kind, s, r[4] - 0.01, r[5] + 0.01];
+function sidefacewedges(r, ff, kind, s) = let(sg = facesegs(r, ff)) (is_undef(sg) || len(sg) != 1 || !sg[0][2] || !sg[0][3] || abs(sg[0][4] - 90) > 0.1 || abs(sg[0][5] - 90) > 0.1) ? undef
+  : let(g = sg[0], d = u2(g[1] - g[0]), e = r[3][1] * d[0] + r[3][2] * d[1]) [endwedge(r, g, r[4], -1, kind, s), endwedge(r, g, r[5], 1, kind, s), cornerwedge(r, g[0], ff[3], -e, kind, s), cornerwedge(r, g[1], ff[3], e, kind, s)];
+// the outline in which an extrude that stands across ff passes through that plane (a rectangle in ff's axes): 0 when it does not, undef when its sides lean there
+function crossing(r, ff, s) = let(L = loops_of(r)) is_undef(L) ? undef : let(h = function(p) (fromsk(r[3], p) - ff[0]) * ff[3],
+    C = [for (P = L) for (i = [0 : len(P) - 1]) let(p = P[i], q = P[(i + 1) % len(P)], lo = min(h(p), h(q)), hi = max(h(p), h(q))) if (lo < s - 0.001 && hi > 0.01 && hi - lo > 1e-4) [p, q, lo, hi]])
+  len(C) == 0 ? 0 : (abs(r[3][3] * ff[3]) > 0.0001 || len(C) != 2 || len([for (c = C) if (c[2] > 0.01 || c[3] < s - 0.001 || abs(u3(fromsk(r[3], c[0]) - fromsk(r[3], c[1])) * ff[3]) < 0.99999) 1]) > 0) ? undef
+  : let(Q = [for (c = [[0, 4], [1, 4], [1, 5], [0, 5]]) tosk(ff, fromsk(r[3], C[c[0]][0], r[c[1]]))]) area2(Q) > 0 ? Q : [for (i = [3 : -1 : 0]) Q[i]];
+// the flat ends of a turned shape: round the corners of the outline that turns
+function revrim(r, ff, kind, s) = let(x = r[9][0] == "x", L = loops_of(r), q = tosk(r[3], ff[0]), t = x ? q[0] : q[1], c = x ? 0 : 1)
+  (is_undef(L) || len(L) != 1 || len([for (p = L[0]) if (abs(p[c] - t) < 0.005) 1]) != 2) ? undef
+  : let(P = L[0], n = len(P), V = corners(P), I = [for (i = [0 : n - 1]) if (abs(P[i][c] - t) < 0.005 && abs(P[i][1 - c] - r[9][1]) > 0.005) i],
+      w = function(i) kind == 1 ? s / tan(corner_th(P[i], P[(i + n - 1) % n], P[(i + 1) % n])) : s,
+      bad = [for (i = I) let(h = (i + n - 1) % n, j = (i + 1) % n) if (!V[i][2] || w(i) > 0.998 * min(V[i][1], V[h][1]) || (isin(j, I) && w(i) + w(j) > 0.998 * V[i][1])) 1])
+    (len(I) == 0 || len(bad) > 0) ? undef
+    : upd(r, 2, ["pp", [for (i = [0 : n - 1]) each !isin(i, I) ? [P[i]] : let(a = P[(i + n - 1) % n], b = P[(i + 1) % n]) kind == 1 ? corner_pts(P[i], a, b, w(i)) : [P[i] + u2(a - P[i]) * s, P[i] + u2(b - P[i]) * s]]]);
+// single edges: each flat face of A against each flat face or side of B, or the one nearest to a point
+function edgepairs(name, kind, s, A, FA, B, near, flags, recs) = let(FB = [for (r = B) isflat(r[1]) || r[1] == "piece" ? facefr(r[2], recs) : 0])
+  isin(undef, FB) ? "can't find that side" : (!is_undef(near) && (len(A) > 1 || len(B) > 1)) ? "near: with more than one face"
+  : pairstep(name, kind, s, [for (i = [0 : len(A) - 1]) for (j = [0 : len(B) - 1]) [A[i][0], FA[i], B[j][0], FB[j]]], near, flags, recs);
+function pairstep(name, kind, s, Q, near, flags, recs, i = 0) = i >= len(Q) ? recs : let(r = pair1(name, kind, s, Q[i][0], Q[i][1], Q[i][2], Q[i][3], near, flags, recs)) is_string(r) ? r : pairstep(name, kind, s, Q, near, flags, r, i + 1);
+function swapin(recs, k, r) = [for (j = [0 : len(recs) - 1]) j == k ? r : recs[j]];
+function pair1(name, kind, s, na, fa, nb, fb, near, flags, recs) = let(ka = recidx(na, recs), kb = recidx(nb, recs), a = recs[ka], b = recs[kb])
+  (na == nb && a[1] == "cut" && a[4] > -BIG / 2 && fb != 0 && fa[3] * a[3][3] > 0.9999 && abs((fa[0] - a[3][0]) * a[3][3] - a[4]) < 0.01) ? (   // one inside edge on the floor of a pocket
+      let(sg = facesegs(a, fb), w = is_undef(sg) ? [] : [for (g = sg) endwedge(a, g, a[4], -1, kind, s)]) (len(w) == 0 || isin(undef, w)) ? "one edge of a pocket's floor" : swapin(recs, ka, upd(a, 11, concat(a[11], w))))
+  : (a[1] != "add" || (b[1] != "add" && fb != 0)) ? "one edge of a cut or a turned shape"
+  : fb == 0 ? (   // near: a point, among all the sides of b
+      (b[1] != "add" || !sameaxis(b[3], fa)) ? "one edge of a cut, picked by near:"
+      : let(t = (fa[0] - b[3][0]) * b[3][3], way = fa[3] * b[3][3] > 0 ? 1 : -1, L = loops_of(b), g = is_undef(L) ? undef : nearseg(L, tosk(b[3], near)))
+        abs(t - (way > 0 ? b[5] : b[4])) > 0.01 ? "where two shapes meet, picked by near:" : is_undef(g) ? "a curved edge picked by near:"
+        : pair1(name, kind, s, nb, fa, nb, let(f = segface(b, g[0], g[1])) dirframe(f[2], f[1]), undef, flags, recs))
+  : na == nb ? (let(ea = sameaxis(a[3], fa), eb = sameaxis(a[3], fb), f1 = ea ? fa : fb, f2 = ea ? fb : fa, t = (f1[0] - a[3][0]) * a[3][3], way = f1[3] * a[3][3] > 0 ? 1 : -1)
+      ea && eb ? "two faces that do not meet"
+      : (ea || eb) ? (let(sg = facesegs(a, f2))
+          (is_undef(sg) || len(sg) == 0) ? "can't find that side" : abs(t - (way > 0 ? a[5] : a[4])) > 0.01 ? "after a cut moved that face"
+          : let(w = [for (g = sg) endwedge(a, g, t, way, kind, s)]) isin(undef, w) ? "one side that runs on round a curve or into an inside corner" : pairothers(swapin(recs, ka, upd(a, 11, concat(a[11], w))), ka, fa, fb, kind, s))
+      : let(ga = facesegs(a, fa), gb = facesegs(a, fb), c = [for (x = ga) for (y = gb) each concat(norm(x[1] - y[0]) < 0.005 ? [[x[1], x[3]]] : [], norm(x[0] - y[1]) < 0.005 ? [[x[0], x[2]]] : [])], w = len(c) == 1 && c[0][1] ? cornerwedge(a, c[0][0], fa[3], fb[3], kind, s) : undef)
+        is_undef(w) ? (len(c) == 1 && !c[0][1] && isinside(a, c[0][0]) ? fillcorner(name, kind, s, a, cornerof(a, c[0][0]), recs) : "can't find the corner between those sides") : pairothers(swapin(recs, ka, upd(a, 11, concat(a[11], [w]))), ka, fa, fb, kind, s))
+  : let(sq = max([for (v = fa[3]) abs(v)]) > 0.9999 && max([for (v = fb[3]) abs(v)]) > 0.9999 && abs(fa[3] * fb[3]) < 0.0001, da = fa[0] * fa[3], db = fb[0] * fb[3])
+    !sq ? "where two features meet at a slope"
+    : let(ab = far(a[10], fb[3]) - db, ba = far(b[10], fa[3]) - da, e = cross(fa[3], fb[3]), lo = max(-far(a[10], -e), -far(b[10], -e)), hi = min(far(a[10], e), far(b[10], e)), c0 = fa[3] * da + fb[3] * db)
+      (!is_num(ab) || !is_num(ba) || hi - lo < 0.01) ? "where two features meet"
+      : (ab < 0.01 && ba < 0.01) ? (   // an outside edge that both share, or that one of them has and the other lies in
+          isin("concave", flags) ? "where two features meet"
+          : let(W = [for (r = [a, b]) (abs(far(r[10], fa[3]) - da) < 0.01 && abs(far(r[10], fb[3]) - db) < 0.01) ? facewedge(r, fa, fb, kind, s) : 0])
+            (isin(undef, W) || (W[0] == 0 && W[1] == 0)) ? "where two features meet"
+            : [for (j = [0 : len(recs) - 1]) let(w = j == ka ? W[0] : j == kb ? W[1] : 0) w == 0 ? recs[j] : upd(recs[j], 11, concat(recs[j][11], w))])
+      : (ab > 0.01 && ba > 0.01 && !isin("convex", flags) && far(a[10], fa[3]) - da < 0.01 && far(b[10], fb[3]) - db < 0.01 && !is_undef(sideok(a, fa)) && !is_undef(sideok(b, fb))) ?   // an inside corner: fill it
+        concat(recs, [rec(name, "add", ["pp", concat([[s, -0.01], [s, 0]], kind == 2 ? [] : [for (i = [1 : 11]) [s, s] + s * [cos(270 - 7.5 * i), sin(270 - 7.5 * i)]], [[0, s], [-0.01, s], [-0.01, -0.01]])], [c0, fa[3], fb[3], e], lo, hi, [], [[0, 0], [s, s]])])
+      : "where two features meet";
+// bodies that lie in both faces of the edge as well are one solid with it there
+function pairothers(recs, ka, fa, fb, kind, s) = let(W = [for (j = [0 : len(recs) - 1]) let(r = recs[j]) (j != ka && r[1] == "add" && boxmeet(r[10], recs[ka][10]) && onface(r, fa) && onface(r, fb)) ? facewedge(r, fa, fb, kind, s) : 0])
+  isin(undef, W) ? "another feature shares that edge" : [for (j = [0 : len(recs) - 1]) W[j] == 0 ? recs[j] : upd(recs[j], 11, concat(recs[j][11], W[j]))];
+function onface(r, f) = max([for (v = f[3]) abs(v)]) > 0.9999 && !is_undef(far(r[10], f[3])) && abs(far(r[10], f[3]) - f[0] * f[3]) < 0.01;
+function facewedge(r, fa, fb, kind, s) = let(ea = sameaxis(r[3], fa), eb = sameaxis(r[3], fb), f1 = ea ? fa : fb, f2 = ea ? fb : fa)
+  (ea || eb) ? (let(sg = facesegs(r, f2), way = f1[3] * r[3][3] > 0 ? 1 : -1, w = [for (g = is_undef(sg) ? [] : sg) endwedge(r, g, way > 0 ? r[5] : r[4], way, kind, s)]) (len(w) == 0 || isin(undef, w)) ? undef : w)
+  : let(ga = facesegs(r, fa), gb = facesegs(r, fb), c = (is_undef(ga) || is_undef(gb)) ? [] : [for (x = ga) for (y = gb) each concat(norm(x[1] - y[0]) < 0.005 ? [x[1]] : [], norm(x[0] - y[1]) < 0.005 ? [x[0]] : [])]) len(c) == 1 ? [cornerwedge(r, c[0], fa[3], fb[3], kind, s)] : undef;
+// is that face one full rectangle or a flat end? Otherwise the length of an inside corner on it is not known
+function sideok(r, ff) = sameaxis(r[3], ff) ? 1 : let(sg = facesegs(r, ff)) (is_undef(sg) || len(sg) != 1) ? undef : 1;
+function fstep(st) = let(k = st[0], recs = st[1], frms = st[2], w = st[3], er = st[4], s = S[k])
+  s[0] == "frame" ? (let(m = mkplace(s[2], recs)) [k + 1, recs, is_undef(m) ? frms : concat(frms, [[s[1], m]]), w, er])
+  : s[0] == "feat" ? (let(c = s[2])
+      c[0] != "c" ? [k + 1, recs, frms, w, concat(er, [str(s[1], ": not a feature")])]
+      : (c[1] == "fillet" || c[1] == "chamfer") ? (let(r = mkedge(s[1], c[1] == "fillet" ? 1 : 2, c[2], recs)) [k + 1, r[0], frms, concat(w, r[1]), er])
+      : (let(r = (c[1] == "mirror" || c[1] == "repeat" || c[1] == "spin") ? mkcopy(s[1], c[1], c[2], recs) : mkfeat(s[1], c[1], c[2], recs, frms))
+          [k + 1, concat(recs, r[0]), frms, concat(w, r[1]), concat(er, r[2])]))
+  : [k + 1, recs, frms, w, er];
+FS = [for (st = [0, [], [], [], []]; st[0] <= len(S); st = fstep(st)) if (st[0] == len(S)) st][0];
+R = FS[1];
+HASPART = len([for (s = S) if (s[0] == "part") 1]) > 0;
+VERSION = [for (s = S) if (s[0] == "version") s[1]][0];
+COLOR = [for (s = S) if (s[0] == "color") s[1]][0];
+NAME = [for (s = S) if (s[0] == "part") s[1]][0];
+ERR = concat(
+  len([for (s = S) if (s[0] == "assembly") 1]) > 0 ? ["This is an assembly. Paste one part at a time."] : [],
+  !HASPART ? ["No part found. Copy the whole part from Claude and paste it in."] : [],
+  (HASPART && len([for (r = R) if (r[1] == "add" || r[1] == "rev" || r[1] == "addv") 1]) == 0 && len(FS[4]) == 0) ? ["Nothing to draw: no extrude or revolve was read."] : [],
+  len(BADSIZES) > 0 ? [str("sizes: no size called ", BADSIZES[0])] : [],
+  FS[4]);
+WARN = concat(FS[3],
+  TEXTS > 0 ? ["Lettering without font: is drawn in bold print here, not as a thin line. Ask for font: sans, bold, serif or mono."] : [],
+  (is_num(VERSION) && VERSION != 3 && VERSION != 2) ? [str("Written for Partdown 2 and 3. This says ", VERSION, ".")] : []);
+// The loop back to the AI: the plate carries a request the user can screenshot and send to whoever wrote the part.
+CAN = ["It can draw: rect circle ellipse slot polygon ngon", "gear, path (line, arc, spline), stroke, text with font:,", "joined with + - &; extrude, cut, revolve, hole, rib,", "loft, sweep, tube, thread, shell of one extrude,", "and mirror, repeat or spin of those;", "fillet or chamfer where a flat end meets the sides.", "One part, no assembly. Keep the shape and sizes", "and tell me what you had to change."];
+PNAME = is_undef(NAME) ? "this part" : str("\"", NAME, "\"");
+ASK_ERR = concat(wrap1(str("Rewrite ", PNAME, " so the Partdown Reader on MakerWorld can draw it. It could not read:"), 46), [for (e = ERR) each wrap1(str("- ", e), 46)], CAN);
+FIXABLE = len(FS[3]) > 0;   // only notes about the shape itself; the font and comment notes have nothing to rewrite
+ASK_WARN = concat(wrap1(str("Rewrite ", PNAME, " so the Partdown Reader on MakerWorld draws it exactly. It left these as they are:"), 60), [for (w = FS[3]) each wrap1(str("- ", w), 60)], ["Round the sketch corners instead (rect r, round),", "or put the fillet where a flat end meets the sides."]);
+for (e = ERR) echo(str("PARTDOWN ERROR ", e));
+if (len(ERR) > 0) for (l = ASK_ERR) echo(str("PARTDOWN ASK ", l));
+if (len(ERR) == 0 && FIXABLE) for (l = ASK_WARN) echo(str("PARTDOWN ASK ", l));
+for (w = WARN) echo(str("PARTDOWN WARNING ", w));
+if (COMMENTS > 0 && BREAKS == 0) echo("PARTDOWN NOTE Comments were found with no line breaks, and their ends were worked out.");   // 188 public parts with comments drew right, none was misread
+echo(str("PARTDOWN READ ", NAME, ": ", len(E), " sizes, ", len(SK), " sketches, ", len(R), " steps"));
+
+// ---------------------------------------------------------------- drawing
+function qs(v) = len(v) <= 1 ? v : let(p = v[floor(len(v) / 2)]) concat(qs([for (x = v) if (x < p) x]), [for (x = v) if (x == p) x], qs([for (x = v) if (x > p) x]));
+function uniq(v) = [for (i = [0 : len(v) - 1]) if (i == 0 || v[i] - v[i - 1] > 1e-6) v[i]];
+// smooth: a round is 6 slopes of 15 degrees (under 0.01 r off a true round), a bevel is one. steps: as many as rim_step asks
+function rimn(r) = r[2] == 3 ? (rims == "steps" ? 24 : 1) : rims == "steps" ? (r[2] == 1 ? max(3, min(24, ceil(1.5708 * r[3] / rim_step))) : max(2, min(24, ceil(r[3] / rim_step)))) : (r[2] == 1 ? 6 : 1);
+// a round rim is cut into equal angles, so its steps are small where the surface turns fastest
+function rimd(r, k, n) = r[2] == 1 ? r[3] * (1 - sin(90 * k / n)) : r[3] * k / n;
+function seg(r) = 4 * ceil(max(32, min(abs(r) > 200 ? 2 * circle_sides : circle_sides, 2 * PI * abs(r) / 0.25)) / 4);
+function zlist(a, b, rims) = uniq(qs(concat([a, b], [for (r = rims) let(n = rimn(r)) for (k = [0 : n]) let(z = r[0] - r[1] * rimd(r, k, n)) if (z > a && z < b) z])));
+function inset1(r, z) = let(d = r[1] * (r[0] - z)) (d < 0 || d > r[3] + (r[2] == 3 ? 1e-3 : 0)) ? 0 : r[2] == 3 ? d * r[5] : r[2] == 1 ? r[3] - sqrt(max(0, r[3] * r[3] - (r[3] - d) * (r[3] - d))) : r[3] - d;
+function inset(rims, z, m = 0) = let(v = [for (r = rims) if ((r[4] == 1 ? 1 : 0) == m) inset1(r, z)]) len(v) == 0 ? 0 : max(v);
+function mat(fr) = let(o = fr[0], u = fr[1], v = fr[2], n = fr[3]) [[u[0], v[0], n[0], o[0]], [u[1], v[1], n[1], o[1]], [u[2], v[2], n[2], o[2]], [0, 0, 0, 1]];
+module prof(r) {
+  p = r[2];
+  if (p[0] == "sk") for (s = SK[p[1]][4]) sh(s[1], SK[p[1]][2]);
+  else if (p[0] == "t") sh(p[1], SK[p[2]][2]);
+  else if (p[0] == "pp") polygon(sn(p[1]));
+  else if (p[0] == "un") { prof(upd(r, 2, p[1])); offset(delta = 0.001) slice_of_others(p[2], p[3]); }
+  else if (p[0] == "in") offset(r = -p[2], $fn = 96) prof(upd(r, 2, p[1]));
+  else if (p[0] == "c") for (q = p[1]) translate(q) circle(d = p[2], $fn = seg(p[2] / 2));
+}
+// A slab along the frame's out direction. Where a rim is rounded or beveled the slab is cut into a few bands, and each
+// band is a true slope between its two outlines (roof() gives the slope; MakerWorld's OpenSCAD has it). grow -1 for a
+// body, 1 for a cutter. With rims = "steps" each band is a flat step instead, as before.
+module flat2(r, e1) { e = e1 + ((HAIR > 1 && r[1] == "cut") ? 0.002 * HAIR : 0); if (abs(e) > 1e-4) { if (r[1] == "flare") offset(r = e, $fn = 96) prof(r); else offset(delta = e) prof(r); } else prof(r); }
+// from offset ea at the bottom to eb at the top, the outline getting smaller upward (inside), or a cutter's complement doing so
+module ramp_up(r, inside, ea, eb, h) {
+  if (inside) intersection() { linear_extrude(h) flat2(r, ea); scale([1, 1, h / (ea - eb)]) roof(method = "voronoi") flat2(r, ea); }
+  else difference() { linear_extrude(h) flat2(r, ea);
+    scale([1, 1, h / (ea - eb)]) roof(method = "voronoi") offset(delta = -eb) difference() { offset(delta = ea + 5) prof(r); prof(r); } }
+}
+module slab(r, grow) {
+  zs = zlist(r[4], r[5], r[6]);
+  multmatrix(mat(r[3])) for (i = [0 : len(zs) - 2]) {
+    z0 = zs[i]; z1 = zs[i + 1]; h = z1 - z0;
+    ov = i > 0 ? 0.001 : 0;   // bands overlap a little, or a film is left between them
+    if (rims == "steps") { z = (z0 + z1) / 2; translate([0, 0, z0 - ov]) linear_extrude(h + ov) flat2(r, grow * (inset(r[6], z) - inset(r[6], z, 1))); }
+    else {
+      e0 = grow * (inset(r[6], z0 + 1e-6) - inset(r[6], z0 + 1e-6, 1)); e1 = grow * (inset(r[6], z1 - 1e-6) - inset(r[6], z1 - 1e-6, 1)); inside = max(e0, e1) < 1e-4 || r[1] == "flare";
+      if (abs(e1 - e0) < 1e-4) translate([0, 0, z0 - ov]) linear_extrude(h + ov) flat2(r, e0);
+      else if ((e0 > e1) == inside) translate([0, 0, z0 - ov]) ramp_up(r, inside, max(e0, e1), min(e0, e1), h + ov);
+      else translate([0, 0, z1 + ov]) mirror([0, 0, 1]) ramp_up(r, inside, max(e0, e1), min(e0, e1), h + ov);
+    }
+  }
+}
+// A part turn starts in the sketch's plane and goes toward the side the sketch faces (checked against the kernel on xy, xz and yz, both axes).
+module revolved(r, e = 0) {
+  fr = r[3]; ax = r[9][0]; at = r[9][1]; u = fr[1]; v = fr[2]; n = fr[3]; o = fr[0];
+  g = (is_num(r[9][2]) && abs(r[9][2]) < 360) ? r[9][2] : 360;
+  sides = (abs(r[5]) > 200 && abs(r[5]) < BIG / 2) ? 2 * circle_sides : circle_sides;
+  if (ax == "x") multmatrix(mat([o + v * at, v, n, u])) rotate_extrude(angle = g, $fn = sides) intersection() { translate([0, -BIG]) square([BIG, 2 * BIG]); mirror([1, -1]) translate([0, -at]) offset(delta = e) prof(r); }
+  else multmatrix(mat([o + u * at, u, -n, v])) rotate_extrude(angle = g == 360 ? 360 : -g, $fn = sides) intersection() { translate([0, -BIG]) square([BIG, 2 * BIG]); translate([-at, 0]) offset(delta = e) prof(r); }
+}
+module cones(r) { p = r[2]; h = -r[4]; multmatrix(mat(r[3])) for (q = p[1]) translate([q[0], q[1], -h]) cylinder(d1 = p[3], d2 = p[2] + 2 * EPS * (p[2] - p[3]) / 2 / h, h = h + EPS, $fn = seg(p[2] / 2)); }
+// one straight edge: the sliver a round (1) or a bevel (2) takes off. x and y of its frame point out of the two faces, z runs along the edge
+module wedge(w) { s = w[2]; multmatrix(mat(w[0])) translate([0, 0, w[3]]) linear_extrude(w[4] - w[3])
+  polygon(concat([[1, -s], [1, 1], [-s, 1]], w[1] == 2 ? [[-s, 0], [0, -s]] : [for (i = [0 : 12]) [-s, -s] + s * [cos(90 - 7.5 * i), sin(90 - 7.5 * i)]])); }
+module vnfs(r) { if (len(r[9]) == 0) vnfs0(r); else intersection() { vnfs0(r); multmatrix(mat(r[3])) multmatrix(mat(r[9][0])) cylinder(r = r[9][2], h = r[9][1]); } }
+module vnfs0(r) { multmatrix(mat(r[3])) difference() { polyhedron(r[2][1][0][0], r[2][1][0][1], convexity = 10); if (len(r[2][1]) > 1) polyhedron(r[2][1][1][0], r[2][1][1][1], convexity = 10); } }
+// An end whose outline is partly buried in another solid has no edge there, so nothing is rounded there: round the outline joined with
+// that solid's own slice, then keep what lies in the outline.
+function buried(i) = let(r = R[i], L = (r[1] == "add" && len([for (m = r[6]) if (m[2] < 3) 1]) > 0) ? loops_of(r) : undef) is_undef(L) ? []
+  : [for (m = r[6]) if (m[2] < 3) let(z = m[0] - m[1] * 0.02, S = [for (j = [0 : 1 : len(R) - 1]) if (j != i && (R[j][1] == "add" || R[j][1] == "rev") && boxmeet(R[j][10], r[10])) j], B = len(S) == 0 ? [] : [for (P = L) for (k = [0 : len(P) - 1]) let(d = P[(k + 1) % len(P)] - P[k], ln = norm(d)) if (ln > 1e-3) let(q = (P[k] + P[(k + 1) % len(P)]) / 2 + [-d[1], d[0]] / ln * -0.05, w = fromsk(r[3], q, z)) len([for (j = S) if (inrec(R[j], w)) 1]) > 0 ? 1 : 0])
+      if (len(B) > 0 && max(B) == 1) z];
+BUR = [for (i = [0 : 1 : len(R) - 1]) buried(i)];
+module slice_of_others(i, z) { f = R[i][3]; m = mat(f); o = f[0];
+  projection(cut = true) translate([0, 0, -z]) multmatrix([[f[1][0], f[1][1], f[1][2], -o * f[1]], [f[2][0], f[2][1], f[2][2], -o * f[2]], [f[3][0], f[3][1], f[3][2], -o * f[3]], [0, 0, 0, 1]])
+    for (j = [0 : 1 : len(R) - 1]) if (j != i && (R[j][1] == "add" || R[j][1] == "rev") && boxmeet(R[j][10], R[i][10])) body(R[j]); }
+module bodyi(i) { if (len(BUR[i]) == 0) body(RD[i]);
+  else intersection() { body(upd(RD[i], 6, [])); for (z = BUR[i]) body(upd(RD[i], 2, ["un", R[i][2], i, z])); } }
+module body(r) {
+  if (r[1] == "addv") vnfs(r); else
+  if (r[1] == "add") { if (len(r[11]) > 0) difference() { slab(r, -1); for (w = r[11]) wedge(w); } else slab(r, -1); }
+  else if (r[1] == "flare") difference() { intersection() { slab(r, 1); multmatrix(mat(r[9][1])) translate([0, 0, -BIG]) linear_extrude(2 * BIG) prof([0, "", r[9][0]]); }
+    multmatrix(mat(r[3])) translate([0, 0, r[4] - 1]) linear_extrude(r[5] - r[4] + 2) offset(delta = -0.01) prof(r); }
+  else if (r[1] == "rev") revolved(r, len([for (s = R) if (rkind(s) == 1 && s[0] != r[0]) 1]) > 0 ? 0.001 * HAIR : 0);   // a hair larger, so that no film is left where it only touches another solid
+}
+module tool(r) {
+  if (r[1] == "cutv") vnfs(r); else
+  if (r[2][0] == "k") cones(r);
+  else if (r[2][0] == "kk") multmatrix(mat(r[3])) for (q = r[2][1]) translate([q[0], q[1], r[4]]) cylinder(d1 = r[2][3], d2 = r[2][2], h = r[5] - r[4], $fn = seg(r[2][2] / 2));
+  else if (r[1] == "cut" || r[1] == "keep") { if (len(r[11]) > 0) difference() { slab(r, 1); for (w = r[11]) wedge(w); } else slab(r, 1); }
+  else if (r[1] == "revcut" || r[1] == "revkeep") revolved(r);
+  else if (r[1] == "half") multmatrix(mat(r[3])) translate([-BIG, -BIG, r[4]]) cube([2 * BIG, 2 * BIG, r[5] - r[4]]);
+}
+// Steps of one kind in a row are done together, and a long list is split in two halves, so that the depth stays small:
+// the first half is built, the second half's cuts are taken from it, and the second half's own solid is added.
+function rkind(r) = isin(r[1], ["add", "addv", "rev", "flare"]) ? 1 : isin(r[1], ["keep", "revkeep"]) ? 3 : 2;
+RUNS = [for (i = [0 : 1 : len(R) - 1]) if (i == 0 || rkind(R[i]) != rkind(R[i - 1]) || rkind(R[i]) == 3) let(e = [for (j = [i + 1 : 1 : len(R)]) if (j == len(R) || rkind(R[j]) != rkind(R[i]) || rkind(R[i]) == 3) j][0]) [rkind(R[i]), i, e - 1]];
+// the hair by which solids overlap: 1 for anything up to half a metre, more for giants, whose coordinates are coarser in the file
+HAIR = max(concat([1], [for (r = R) if (!is_undef(r[10])) for (p = r[10]) for (v = p) if (is_num(v) && abs(v) < BIG / 2) abs(v) / 500]));
+function touches(r, z, way, i) = let(p = r[3][0] + r[3][3] * z, n = r[3][3] * way) len([for (m = r[6]) if (abs(m[0] - z) < 1e-5 && m[2] != 3) 1]) == 0
+  && len([for (s = R) if (s[1] == "add" && s[0] != r[0] && abs(s[3][3] * n) > 0.99999) let(k = s[3][3] * n > 0 ? s[4] : s[5]) if (abs((s[3][0] + s[3][3] * k - p) * n) < 1e-4 * HAIR) 1])
+     + len([for (j = [0 : 1 : i - 1]) let(s = R[j]) if (s[1] == "cut" && abs(s[3][3] * n) > 0.99999) let(k = s[3][3] * n > 0 ? s[5] : s[4]) if (abs(k) < BIG / 2 && abs((s[3][0] + s[3][3] * k - p) * n) < 1e-4 * HAIR) 1]) > 0;   // the floor of an earlier pocket counts too
+// and a cut that ends flush with the outside of a solid goes a hair further, or a film is left there
+function flush(r, z, way, i) = let(n = r[3][3] * way, p = r[3][0] + r[3][3] * z) abs(z) < BIG / 2
+  && len([for (m = r[6]) if (abs(m[0] - z) < 1e-5) 1]) == 0 && len([for (j = [0 : 1 : i - 1]) let(s = R[j]) if (rkind(s) == 1) let(e = max([for (v = n) abs(v)]) > 0.99999, f = (e && !is_undef(s[10])) ? far(s[10], n) : undef, g = s[3][3] * n) if ((!is_undef(f) && abs(f - p * n) < 1e-4 * HAIR) || (!e && s[1] == "add" && abs(g) > 0.99999 && abs((s[3][0] + s[3][3] * (g > 0 ? s[5] : s[4]) - p) * n) < 1e-4 * HAIR)) 1]) > 0;
+RD = [for (i0 = [0 : 1 : len(R) - 1]) let(r = R[i0]) r[1] == "cut" ? (let(a = flush(r, r[4], -1, i0), b = flush(r, r[5], 1, i0)) (!a && !b) ? r : [for (i = [0 : len(r) - 1]) i == 4 && a ? r[4] - 0.01 * HAIR : i == 5 && b ? r[5] + 0.01 * HAIR : r[i]]) : r[1] != "add" ? r : let(a = touches(r, r[4], -1, i0), b = touches(r, r[5], 1, i0)) (!a && !b) ? r : [for (i = [0 : len(r) - 1]) i == 4 && a ? r[4] - 0.002 * HAIR : i == 5 && b ? r[5] + 0.002 * HAIR : r[i]]];
+module run_of(q) { for (i = [q[1] : q[2]]) if (q[0] == 1) bodyi(i); else tool(RD[i]); }
+module solid(a, b) {   // the solid that runs a..b make by themselves
+  if (b - a < 12) steps(a, b);
+  else { m = floor((a + b) / 2);
+    intersection() { difference() { solid(a, m); for (i = [m + 1 : b]) if (RUNS[i][0] == 2) run_of(RUNS[i]); }
+      if (len([for (i = [m + 1 : b]) if (RUNS[i][0] == 3) 1]) > 0) intersection_for(i = [for (i = [m + 1 : b]) if (RUNS[i][0] == 3) i]) run_of(RUNS[i]); else translate([-BIG, -BIG, -BIG]) cube(2 * BIG); }
+    solid(m + 1, b); }
+}
+module steps(a, b) {
+  if (b >= a) { q = RUNS[b];
+    if (q[0] == 1) { steps(a, b - 1); run_of(q); }
+    else if (q[0] == 3) intersection() { steps(a, b - 1); run_of(q); }
+    else difference() { steps(a, b - 1); run_of(q); } }
+}
+module part() { color(is_undef(COLOR) ? "#d97757" : COLOR) solid(0, len(RUNS) - 1); }
+module note_lines(lines, size) { for (i = [0 : len(lines) - 1]) translate([0, -i * size * 1.6, 0]) linear_extrude(0.6) text(lines[i], size = size); }
+function part_of(s, a, b) = b <= a ? "" : chr([for (i = [a : b - 1]) ord(s[i])]);
+function lastsp(s, n, i) = i <= 0 ? n : s[i] == " " ? i : lastsp(s, n, i - 1);
+function wrap1(s, n) = len(s) <= n ? [s] : let(k = lastsp(s, n, n)) concat([part_of(s, 0, k)], wrap1(part_of(s, s[k] == " " ? k + 1 : k, len(s)), n));
+module error_plate() {
+  lines = concat(["PARTDOWN READER CAN'T DRAW THIS PART", "", "Send a screenshot of this plate to your AI:", ""], ASK_ERR);
+  color("#f4f2ec") translate([-80, -len(lines) * 8 - 4, 0]) cube([160, len(lines) * 8 + 12, 1.2]);
+  color("#c0392b") translate([-76, -6, 1.2]) note_lines(lines, 4.6);
+}
+module warn_notes() { lines = concat(["CHECK:"], [for (w = WARN) each wrap1(w, 60)], FIXABLE ? ["", "To fix it, send a screenshot of this to your AI:"] : [], FIXABLE ? ASK_WARN : []); color("#c0392b") translate([-60, -70, 0]) note_lines(lines, 4); }
+module mw_plate_1() { if (len(ERR) > 0) error_plate(); else part(); }
+module mw_assembly_view() { if (len(ERR) > 0) error_plate(); else { part(); if (len(WARN) > 0) warn_notes(); } }
+if (show == "part") mw_plate_1();
+else if (show == "view") mw_assembly_view();
