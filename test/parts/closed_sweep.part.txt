@@ -2,5 +2,5 @@ partdown 3
 part "Closed sweep" {
   material "PETG"
   sketch s on xz { o = polygon([[18 mm, -3 mm], [24 mm, -3 mm], [22 mm, 4 mm], [18 mm, 4 mm]]) }
-  ring = sweep(s, along: spline([[20 mm, 0, 0], [14.142 mm, 14.142 mm, 0], [0, 20 mm, 0], [-14.142 mm, 14.142 mm, 0], [-20 mm, 0, 0], [-14.142 mm, -14.142 mm, 0], [0, -20 mm, 0], [14.142 mm, -14.142 mm, 0], [20 mm, 0, 0]]))
+  frame_ring = sweep(s, along: [[20 mm, 0, 0], [20 mm, 20 mm, 0], [-20 mm, 20 mm, 0], [-20 mm, -20 mm, 0], [20 mm, -20 mm, 0], [20 mm, 0, 0]], bend: 0)
 }
