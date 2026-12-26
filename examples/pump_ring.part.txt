@@ -1,0 +1,30 @@
+partdown 3
+part "Pump sizing ring" {
+  material "PETG"
+  color "#2b2b2b"
+  made by print(walls: 4, infill: 40)
+
+  // Sizing ring for Max Puschmann's V2 peristaltic pump. The original was 64 mm inside; ours is 62.
+  param inner_d = 62 mm in 50..68 mm "Inner diameter"
+  param outer_d = 74 mm in 60..100 mm "Outer diameter"
+  param height = 11 mm in 3..40 mm "Height"
+  param jaw = 48 mm in 30..64 mm "Gap between the jaw ends"
+  param jaw_round = 10 mm in 1..20 mm "Round where each jaw end meets the bore"
+
+  let ro = outer_d / 2
+  let ri = inner_d / 2
+  let a = jaw / 2
+  let y_out = -sqrt(ro * ro - a * a)
+  let fx = a + jaw_round
+  let fy = -sqrt((ri + jaw_round) * (ri + jaw_round) - fx * fx)
+  let tx = fx * ri / (ri + jaw_round)
+  let ty = fy * ri / (ri + jaw_round)
+
+  // A C shape: outer arc, flat jaw end, a round into the bore, the bore, and back out
+  sketch plan on xy {
+    outline = path([a, y_out], arc([-a, y_out], through: [0, ro]), line([-a, fy]), arc([-tx, ty], center: [-fx, fy], way: ccw), arc([tx, ty], through: [0, ri]), arc([a, fy], center: [fx, fy], way: ccw))
+  }
+  ring = extrude(plan, height)
+
+  frame print_bed = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

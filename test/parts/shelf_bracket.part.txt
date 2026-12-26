@@ -1,0 +1,29 @@
+partdown 3
+part "Shelf bracket" {
+  material "PETG"
+  color "#d97757"
+  made by print(walls: 4, infill: 40)
+
+  param width = 40 mm in 20..80 mm "Width"
+  param depth = 60 mm in 40..120 mm "Depth of the foot"
+  param height = 50 mm in 40..100 mm "Height of the wall"
+  param thick = 5 mm in 3..8 mm "Thickness"
+  param screw_d = 4.5 mm in 3..6 mm "Screw holes"
+
+  // The foot lies flat under the shelf
+  sketch foot_plan on xy {
+    outline = rect(width, depth, center: [0, -depth / 2], corner: [6 mm, 6 mm, 0, 0])
+  }
+  foot = extrude(foot_plan, thick)
+
+  // The wall stands against the wall of the room
+  sketch wall_plan on xz {
+    outline = rect(width, height, center: [0, height / 2], corner: [0, 0, 6 mm, 6 mm])
+  }
+  wall = extrude(wall_plan, thick)
+
+  foot_screws = hole(foot.top, at: row(from: [-width / 4, -depth * 0.7], to: [width / 4, -depth * 0.7], count: 2), d: screw_d, countersink_d: 2 * screw_d)
+  wall_screw = hole(wall.front, at: [0, height * 0.7], d: screw_d)
+  // why: the first layer spreads, so the bed edge is beveled
+  foot_rim = chamfer(edges(foot.top, foot.sides), 1 mm)
+}

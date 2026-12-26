@@ -1,0 +1,13 @@
+partdown 3
+part "Thumb screw" {
+  material "PETG"
+  param head_d: length = 30 mm in 20 mm .. 50 mm "Head width"
+  param rod_d: length = 16 mm in 10 mm .. 18 mm "Thread diameter"
+  param rod_h: length = 25 mm in 15 mm .. 40 mm "Thread length"
+  sketch h on xy { o = ngon(6, across: head_d) }
+  head = extrude(h, 8 mm)
+  sketch s on head.top { o = circle(d: rod_d) }
+  rod = extrude(s, rod_h)
+  soft = fillet(edges(head.bottom, head.sides), 1.5 mm)
+  screw = thread(rod.sides, pitch: 3 mm, from: rod.top)
+}
