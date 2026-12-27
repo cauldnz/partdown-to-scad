@@ -9,3 +9,5 @@ body:
     validations: { required: true }
   - type: dropdown
     attributes: { label: Where, options: [MakerWorld website, Bambu Handy, OpenSCAD on my computer] }
+  - type: input
+    attributes: { label: Version, description: "It's on the plate or note, and at the end of the MakerWorld description.", placeholder: "1.0.1" }

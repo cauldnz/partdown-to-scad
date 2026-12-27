@@ -1,0 +1,19 @@
+name: release
+on:
+  push: { branches: [main], paths: [src/PartdownReader.scad] }
+  workflow_dispatch:
+permissions: { contents: write }
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Make a release if this version has none
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          v=$(sed -n 's/^VERSION = "\([0-9.]*\)";.*/\1/p' src/PartdownReader.scad)
+          test -n "$v"
+          if gh release view "v$v" > /dev/null 2>&1; then echo "v$v is already out"; exit 0; fi
+          awk -v v="$v" '/^## /{on = index($0, "## " v ",") == 1; next} on' CHANGELOG.md > notes.md
+          test -s notes.md
+          gh release create "v$v" src/PartdownReader.scad --target "$GITHUB_SHA" --title "Partdown Reader $v" --notes-file notes.md
