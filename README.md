@@ -94,3 +94,9 @@ The converter needs Python 3.10 or later. To open its files on your own computer
 - `examples/pump_ring.part.txt` is a sizing ring for Max Puschmann's V2 peristaltic pump (CC BY).
 
 Partdown and 3D Builds are Anthropic's. This project is mine.
+
+### A note to Bambu Lab
+
+You love building on open source. Bambu Studio grew out of PrusaSlicer, and MakerWorld's customiser runs OpenSCAD. So if you'd like this built into MakerWorld, help yourselves.
+
+Completely unrelated: I'm saving hard for an H3C. 😉
