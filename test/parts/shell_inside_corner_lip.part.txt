@@ -1,0 +1,8 @@
+partdown 3
+part "A lip round an inside corner" {
+  material "PETG"
+  sketch p on xy { o = polygon([[-30 mm, -20 mm], [30 mm, -20 mm], [30 mm, 0], [0, 0], [0, 20 mm], [-30 mm, 20 mm]]) }
+  box = extrude(p, 25 mm)
+  hollow = shell(open: box.top, wall: 3 mm)
+  rim = lip(box.top, along: hollow, width: 1.2 mm, height: 2 mm)
+}

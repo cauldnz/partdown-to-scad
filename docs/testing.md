@@ -21,7 +21,7 @@ To add a part, put it in `test/parts` and run `python3 test/check.py --record it
 
 ## After changing how edges are rounded: `test/fuzz.py`
 
-`python3 test/fuzz.py 150 --seed 1` makes 150 random plates with slots, holes, bosses, fillets and copies, and compares the reader with 3D Builds on each. It needs the kernel. It prints the parts that come out wrong with no note and keeps their text in `test/.cache/fuzz`. The same seed makes the same parts. Use a new seed after a fix, and turn each fault into a small part in `test/parts`.
+`python3 test/fuzz.py 150 --seed 1` makes 150 random plates and boxes, with slots, holes, fillets, copies, shells and lips, and compares the reader with 3D Builds on each. It needs the kernel. It prints the parts that come out wrong with no note and keeps their text in `test/.cache/fuzz`. The same seed makes the same parts. Use a new seed after a fix, and turn each fault into a small part in `test/parts`.
 
 ## Before a release: `test/scoreboard.py`
 

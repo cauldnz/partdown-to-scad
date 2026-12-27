@@ -1,0 +1,9 @@
+partdown 3
+// expect: plate
+part "A shell after its open end was rounded" {
+  material "PETG"
+  sketch p on xy { o = rect(60 mm, 40 mm, corner: 5 mm) }
+  box = extrude(p, 25 mm)
+  soft = fillet(edges(box.top, box.sides), 1 mm)
+  hollow = shell(open: box.top, wall: 2 mm)
+}

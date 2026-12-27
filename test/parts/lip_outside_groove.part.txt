@@ -1,0 +1,8 @@
+partdown 3
+part "A groove round the outside of a tube" {
+  material "PETG"
+  sketch p on xy { o = circle(d: 30 mm) }
+  tube_blank = extrude(p, 25 mm)
+  hollow = shell(open: tube_blank.top + tube_blank.bottom, wall: 3 mm)
+  rim = lip(tube_blank.top, along: tube_blank.sides, width: 0.8 mm, height: -2 mm)
+}

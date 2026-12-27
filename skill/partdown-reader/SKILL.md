@@ -33,7 +33,9 @@ is to hand over a part inside that subset, and to rewrite a part when the reader
 | `loft` | Outlines with the same number of corners, or circles |
 | `sweep`, `tube` along points with `bend:`, a spline or a `helix` | |
 | `thread` on a round rod or in a round hole | `from:` must be a flat end of that rod or hole |
-| `shell(open:, wall:)` | Straight after the first extrude, before any other step |
+| `shell(open:, wall:)` | Straight after the first extrude, or a stack of extrudes, before any cut. `open:` takes the ends and flat sides, joined with `+`, or leave it out |
+| `lip(box.top, along: hollow, width:, height:)` | On a part made from one extrude, before other features. Narrower than the wall |
+| `split(by:, half:)` | |
 | `hole` on a face or frame: `depth`, counterbore, countersink, rows, grids, rings | `thread: "M4"` gives a plain hole of the drill size |
 | `mirror`, `repeat`, `spin` of features | A copy is rounded only if its fillet is copied too: `repeat(boss + soft, ...)` |
 | `fillet(edges(near: [x, y, z]), r)` on the outline of a flat end | Rounds only the stretch the point lies on. Put edges that meet in the same `fillet`, and any `chamfer` they meet before it |
@@ -44,9 +46,9 @@ is to hand over a part inside that subset, and to rewrite a part when the reader
 | Not read | Write instead |
 | --- | --- |
 | A fillet where two curved shapes meet, or two sizes on one rim | Leave it out, or build the flare into a `revolve` profile. The reader leaves such an edge sharp and says so |
-| `shell` later than the first extrude | Cut the inside out with its own sketch |
+| `shell` after a cut, a hole or a loft, or after rounding the end that it leaves open | Shell first, then cut or round |
 | `offset(face, by:)` | An `extrude` or `cut` from a sketch on that face |
-| `fill`, `lip`, `split`, `flange` | A `revolve` for a dome, an `extrude` or `cut` for a lip or flange, `cut(above:)` to split |
+| `fill`, `flange` | A `revolve` for a dome, an `extrude` for a flange |
 | `sculpt`, `skin`, `thicken`, lattices, cuts that `wrap`, `import`, a second part's file | No substitute in general: say so |
 
 ## When the user sends a plate or a note
