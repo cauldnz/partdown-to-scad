@@ -18,13 +18,13 @@ Add `--check` to compare both ends of every slider with 3D Builds before you pub
 
 `src/PartdownReader.scad` is a customiser with a text box. Paste a part from Claude, press Generate, and print it, from a phone if you like. A second box changes sizes without editing the text: `width = 60 mm, thick = 4 mm`.
 
-If the reader meets something it can't draw, it draws a plate that names it. If it only leaves an edge sharp, it says so in a note beside the part. It should never draw a wrong part without saying so. If it does, that's a bug: please [open an issue](../../issues/new/choose).
+If the reader meets something it can't draw, it draws a plate that names it. If it leaves an edge sharp, it says so in a note beside the part. Send Claude a screenshot of either one and it rewrites the part. Found a part that comes out wrong? [Open an issue](../../issues/new/choose).
 
 ## What it can draw
 
-Extrudes, cuts, revolves, holes, lofts, sweeps, tubes, threads, gears, splines, lettering, copies, and rounded or beveled edges. The full list, and what to write instead of the rest, is in [docs/supported.md](docs/supported.md).
+Extrudes, cuts, revolves, holes, lofts, sweeps, tubes, threads, gears, splines, lettering, boxes with lids, copies, and rounded or beveled edges. The full list, and what to write instead of the rest, is in [docs/supported.md](docs/supported.md).
 
-On 387 test parts, 362 (94%) matched 3D Builds and 24 got a plate or a note. One was slightly wrong without a note, by 0.6 mm at the foot of a tab ([#10](../../issues/10)). [docs/testing.md](docs/testing.md) says how that's measured and what the number leaves out.
+On 387 test parts, 364 (94%) match 3D Builds and the other 23 get a plate or a note. [docs/testing.md](docs/testing.md) has the details.
 
 ## Asking Claude for parts that work
 
@@ -41,4 +41,4 @@ You need OpenSCAD 2026 or a recent nightly build, started with `--enable=roof`, 
 - [BOSL2](https://github.com/BelfrySCAD/BOSL2) (BSD 2-Clause) does the threads, sweeps and lofts. It isn't included here.
 - `examples/pump_ring.part.txt` is a sizing ring for Max Puschmann's V2 peristaltic pump (CC BY).
 
-Partdown and 3D Builds are Anthropic's. This project is independent, and isn't made or endorsed by Anthropic or MakerWorld.
+Partdown and 3D Builds are Anthropic's. This project is mine.

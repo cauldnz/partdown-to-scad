@@ -44,9 +44,8 @@ It reads Partdown 2 and 3, one part at a time.
 | `fill`, `flange` | A `revolve` for a dome, an `extrude` for a flange |
 | `sculpt`, `skin`, `thicken`, lattices, cuts that `wrap`, `import`, a second part's file | No substitute in general: say so |
 
-## Limits worth knowing
+## Good to know
 
 - A round is drawn as six flats, under 1% of its radius away from a true round.
 - MakerWorld's text box turns line breaks into spaces, so the reader works out where each comment ends. A comment that itself reads like Partdown can fool it. Leave comments out if you can.
 - MakerWorld prints a customised model with the customiser's own print settings, not a print profile's.
-- Partdown is still changing, so newer text may need a change here.

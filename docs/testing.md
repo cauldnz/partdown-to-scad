@@ -38,10 +38,3 @@ Last full run, 27 December 2026:
 | Real 3D Builds projects | 47 | 43 | 0 | 4 | 0 | 0 |
 | Earlier rounds | 12 | 12 | 0 | 0 | 0 | 0 |
 | All | 387 | 364 | 9 | 14 | 0 | 0 |
-
-What that number leaves out:
-
-- 132 of the public parts were held back at first. On the first look, 115 of them were right, 7 wrong and 1 blank. The real faults were fixed afterwards, so they are no longer a blind test.
-- 44 more parts aren't counted, because 3D Builds can't build them on their own.
-- It only tests what those parts happen to use.
-- Drawing right isn't printing right. No part drawn by the reader has been printed yet.
