@@ -1,0 +1,10 @@
+partdown 3
+// Part turns drawn on the left of the axis, round each axis
+part "Part turns on the left" {
+  sketch plate on xy { o = rect(60 mm, 60 mm) }
+  body = extrude(plate, 4 mm)
+  sketch arch_plan on xz { o = rect(6 mm, 8 mm, center: [-20 mm, 4 mm]) }
+  arch = revolve(arch_plan, axis: y, angle: 100 deg)
+  sketch hoop_plan on xy(4 mm) { o = rect(8 mm, 5 mm, center: [18 mm, -22 mm]) }
+  hoop = revolve(hoop_plan, axis: x, angle: 130 deg)
+}

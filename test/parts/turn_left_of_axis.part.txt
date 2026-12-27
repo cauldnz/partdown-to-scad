@@ -1,0 +1,14 @@
+partdown 3
+// Turned shapes drawn on the left of their axis, or on both sides of it
+part "Turned on the left" {
+  sketch base on xy { o = rect(90 mm, 50 mm) }
+  body = extrude(base, 24 mm)
+  frame top = place(origin: [0, 0, 24 mm], z: [0, 0, 1], x: [1, 0, 0])
+  sketch groove_plan on top { o = polygon([[-20 mm, -4 mm], [-16 mm, -4 mm], [-16 mm, 3 mm], [-20 mm, 3 mm]]) }
+  groove = cut(groove_plan, axis: y)
+  sketch ring_plan on top {
+    left = rect(4 mm, 3 mm, center: [-10 mm, 0])
+    right = rect(4 mm, 3 mm, center: [10 mm, 12 mm])
+  }
+  rings = revolve(ring_plan, axis: y)
+}
