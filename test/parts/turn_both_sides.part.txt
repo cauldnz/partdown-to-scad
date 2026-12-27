@@ -1,0 +1,16 @@
+partdown 3
+// Part turns with shapes on both sides of the axis: the sketch turns as one, like a hinge
+part "Turned both sides" {
+  sketch plate on xy { o = rect(60 mm, 60 mm) }
+  body = extrude(plate, 12 mm)
+  sketch wings_plan on xy(6 mm) {
+    left = rect(6 mm, 8 mm, center: [-18 mm, 0])
+    right = rect(6 mm, 5 mm, center: [12 mm, 10 mm])
+  }
+  wings = revolve(wings_plan, axis: y, angle: 70 deg)
+  sketch hoops_plan on xy(6 mm) {
+    low = rect(8 mm, 6 mm, center: [22 mm, -20 mm])
+    high = rect(5 mm, 6 mm, center: [22 mm, 14 mm])
+  }
+  hoops = cut(hoops_plan, axis: x, angle: 60 deg)
+}
