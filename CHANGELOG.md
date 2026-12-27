@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 2026-12-27, third release
+
+On MakerWorld (private listing).
 
 - Fixed: the rounded foot of a tab hung out over a plate edge that was already rounded. It now stops there, with a note (#10).
 - Fixed: a rounded foot is mitred at square corners, as in 3D Builds.
@@ -14,6 +16,7 @@
 - New: `shell` can be open at any flat side, at several faces or at none, and works on a box with a neck (#8).
 - Fixed: a hollow behind an inside corner of an outline is sharp, as in 3D Builds. It was drawn round.
 - Fixed: `shell` after rounding its open end was drawn wrong. It now gives the error plate, which says to round it afterwards.
+- New: an example, a box with a lid that comes from one text (`examples/box_with_lid.part.txt`).
 - New: `test/fuzz.py` makes random parts and compares the reader with 3D Builds.
 
 ## 2026-12-27, second release
