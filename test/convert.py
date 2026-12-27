@@ -23,9 +23,9 @@ part "Every kind of size" {
   plate = extrude(p, 5 mm)
 }
 '''
-WANT = ["// Width (mm)", "width = 70; // [30:1:200]", "// Depth (mm)", "depth = 50; // [30:1:200]", "// Slope (degrees)", "lean = 15; // [0:1:30]",
-        "// Number of holes", "holes = 4; // [2:1:8]", "// Rod (inch)", "rod = 0.75; // [0.5:0.05:2]", "// Length (cm)", "long = 10; // [5:1:20]",
-        "// Shift (mm)", "shift = -5; // [-20:1:-1]", "// Fine", "fine = 0.123; // [0.1:0.001:0.2]"]
+WANT = ["// in mm", "width = 70; // [30:1:200]", "// in mm", "depth = 50; // [30:1:200]", "// Slope (degrees)", "lean = 15; // [0:1:30]",
+        "// Number of holes", "holes = 4; // [2:1:8]", "// in inch", "rod = 0.75; // [0.5:0.05:2]", "// Length (cm)", "long = 10; // [5:1:20]",
+        "// Shift (mm)", "shift = -5; // [-20:1:-1]", "fine = 0.123; // [0.1:0.001:0.2]"]
 bad = []
 def expect(what, got, want):
     if got != want: bad.append(what); print(f"FAIL  {what}\n  got  {got}\n  want {want}")

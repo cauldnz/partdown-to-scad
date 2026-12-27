@@ -37,7 +37,7 @@ def sizes_of(text):
             convert = lambda v, u: number(v) * (table[u] / table[unit] if u != unit and u in table and unit in table else 1)
             low, high = convert(low, start), convert(high, end)
             if high <= low: low = high = None
-        out.append(Size(m["name"], m["kind"] or "", number(m["value"]), unit, low, high, m["label"] or m["name"].replace("_", " ").capitalize()))
+        out.append(Size(m["name"], m["kind"] or "", number(m["value"]), unit, low, high, m["label"] or ""))
     return out
 
 
@@ -64,7 +64,8 @@ def convert(text, title=None, by=None, licence=None, hide_notes=False, reader=he
         "// Drawing code: Partdown Reader (c) 2026 Chris Auld (Cauldnz), CC BY 4.0, https://github.com/cauldnz/partdown-to-scad", "",
         "use <BOSL2/std.scad>", "use <BOSL2/threading.scad>", "", "/* [Sizes] */"]
     for p in sliders:
-        head += [f"// {p.label}" + (f" ({unit_name(p)})" if unit_name(p) else ""), f"{p.name} = {g(p.value)}; // [{g(p.low)}:{g(step(p))}:{g(p.high)}]"]
+        u = unit_name(p); help_text = f"{p.label} ({u})" if p.label and u else p.label or (f"in {u}" if u else "")   # MakerWorld shows the name, then this line
+        head += [f"// {help_text}"] * bool(help_text) + [f"{p.name} = {g(p.value)}; // [{g(p.low)}:{g(step(p))}:{g(p.high)}]"]
     quoted = text.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
     sizes = ', ", ", '.join(f'"{p.name} = ", {p.name}, "{" " + p.unit if p.unit else ""}"' for p in sliders)
     code = pathlib.Path(reader).read_text(); mark = "/* [Hidden] */\n"; body = code[code.index(mark) + len(mark):]
