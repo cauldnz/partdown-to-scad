@@ -20,6 +20,7 @@ def stl(p):
     return np.frombuffer(b, dtype=np.dtype([("n", "<f4", 3), ("v", "<f4", (3, 3)), ("a", "<u2")]), count=n, offset=84)["v"].astype(np.float64)
 def measure(v):
     q = v.reshape(-1, 3); return q.min(0), q.max(0), abs(np.einsum("ij,ij->i", v[:, 0], np.cross(v[:, 1], v[:, 2])).sum() / 6)
+def area(v): return np.linalg.norm(np.cross(v[:, 1] - v[:, 0], v[:, 2] - v[:, 0]), axis=1).sum() / 2
 def sample(v, n):
     a = np.linalg.norm(np.cross(v[:, 1] - v[:, 0], v[:, 2] - v[:, 0]), axis=1); r = np.random.default_rng(1); i = r.choice(len(v), n, p=a / a.sum())
     return np.einsum("ij,ijk->ik", r.dirichlet([1, 1, 1], n), v[i])
@@ -37,8 +38,9 @@ def one(f):
         size = max(np.abs(lo - x["lo"]).max(), np.abs(hi - x["hi"]).max()); dv = 100 * (vol / x["volume"] - 1)
         d = np.sqrt(igl.point_mesh_squared_distance(np.array(x["points"]), v.reshape(-1, 3), np.arange(len(v) * 3).reshape(-1, 3).astype(np.int64))[0])
         # the volume limit is tight because these parts are simple, and a rounding on the wrong edge is only a sliver
-        ok = size <= 0.1 and abs(dv) <= x.get("volume_within", 0.1) and d.max() <= 0.2; notes = re.findall(r'PARTDOWN WARNING ([^"\n]*)', o)
-        got, why = "note" if notes else "right" if ok else "WRONG", f"box off {size:.3f} mm, volume {dv:+.3f}%, surface off {d.max():.3f} mm" + (" | " + notes[0][:90] if notes else "")
+        da = 100 * (area(v) / x["area"] - 1)   # a film inside the solid has no volume, but it has area
+        ok = abs(da) <= 0.1 and size <= 0.1 and abs(dv) <= x.get("volume_within", 0.1) and d.max() <= 0.2; notes = re.findall(r'PARTDOWN WARNING ([^"\n]*)', o)
+        got, why = "note" if notes else "right" if ok else "WRONG", f"box off {size:.3f} mm, volume {dv:+.3f}%, area {da:+.2f}%, surface off {d.max():.3f} mm" + (" | " + notes[0][:90] if notes else "")
     return n, got == want, (f"{got}, expected {want}: " if got != want else "") + why, sec
 
 if __name__ == "__main__":
@@ -51,7 +53,7 @@ if __name__ == "__main__":
             t = TMP / f"{name(f)}.part.txt"; t.write_text(text(f)); ref, err = sb.kernel(str(t))
             if err: sys.exit(f"{name(f)}: 3D Builds can't build it: {err}")
             v = stl(ref); lo, hi, vol = measure(v)
-            (EXP / f"{name(f)}.json").write_text(json.dumps(dict(lo=lo.round(4).tolist(), hi=hi.round(4).tolist(), volume=round(vol, 3), points=sample(v, 300).round(3).tolist()), separators=(",", ":")) + "\n")
+            (EXP / f"{name(f)}.json").write_text(json.dumps(dict(lo=lo.round(4).tolist(), hi=hi.round(4).tolist(), volume=round(vol, 3), area=round(area(v), 3), points=sample(v, 300).round(3).tolist()), separators=(",", ":")) + "\n")
     with ThreadPoolExecutor(os.cpu_count() or 2) as ex: res = list(ex.map(one, parts))
     for n, ok, why, sec in res: print(f"{'pass' if ok else 'FAIL'}  {n:28s} {sec:5.1f} s  {why}")
     bad = [r for r in res if not r[1]]; print(f"{len(res) - len(bad)} of {len(res)} pass"); sys.exit(bool(bad))

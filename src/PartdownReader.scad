@@ -859,7 +859,7 @@ function trimto(p, recs, was) = let(M0 = [for (i = [0 : 1 : len(recs) - 1]) let(
     M = same ? reaching(was, [[for (j = [0 : 2]) min(A[j], B[j]) - 1], [for (j = [0 : 2]) max(A[j], B[j]) + 1]]) : undef)
   is_undef(M) ? recs : let(W = pieces(M, A, B, w[0][1], w[0][2], cutter), N = stretches([for (x = W) [x[2], false]]), at = (p - A) * ax / norm(B - A),
     h = [for (i = [0 : 1 : len(W) - 1]) if (N[i] > 0 && at > W[i][0] - 1e-4 && at < W[i][1] + 1e-4) N[i]])
-  (len(h) == 0 || max(N) < 2) ? recs : let(I = [for (i = [0 : len(W) - 1]) if (N[i] == h[0]) i], w0 = I[0], w1 = I[len(I) - 1], L = norm(B - A), z0 = min(Z),
+  len(h) == 0 ? "there is no edge at that point any more" : max(N) < 2 ? recs : let(I = [for (i = [0 : len(W) - 1]) if (N[i] == h[0]) i], w0 = I[0], w1 = I[len(I) - 1], L = norm(B - A), z0 = min(Z),
     lo = h[0] == 1 ? -1e9 : z0 + L * (W[w0 - 1][0] + W[w0 - 1][1]) / 2, hi = h[0] == max(N) ? 1e9 : z0 + L * (W[w1 + 1][0] + W[w1 + 1][1]) / 2)
   [for (i = [0 : len(recs) - 1]) let(m = [for (q = M0) if (q[0] == i) q[1]]) len(m) == 0 ? recs[i] : upd(recs[i], 11, [for (j = [0 : len(recs[i][11]) - 1]) let(v = recs[i][11][j]) if (j < m[0]) v
       else let(k = v[0][3] * ax, c = (v[0][0] - o) * ax, a = k > 0 ? max(v[3], lo - c) : max(v[3], c - hi), b = k > 0 ? min(v[4], hi - c) : min(v[4], c - lo)) if (b > a) [v[0], v[1], v[2], a, b]])];
@@ -908,7 +908,11 @@ function nearplain(name, kind, s, p, flags, recs) = let(no = "an edge picked onl
     (len(c) == 1 && ends == 0 && cross(c[0][1] - c[0][0], c[0][2] - c[0][1]) < 0) ? fillcorner(name, kind, s, r, c[0], recs)
     : (len(c) == 1 && ends == 0) ? (let(f = segface(r, c[0][0], c[0][1]), g = segface(r, c[0][1], c[0][2])) pair1(name, kind, s, r[0], dirframe(f[2], f[1]), r[0], dirframe(g[2], g[1]), undef, flags, recs))
     : (len(c) == 0 && ends != 0) ? pair1(name, kind, s, r[0], ends > 0 ? dirframe(r[3][3], r[3][0] + r[3][3] * r[5]) : dirframe(-r[3][3], r[3][0] + r[3][3] * r[4]), r[0], 0, p, flags, recs) : no;
-function nearedge(name, kind, s, p, flags, recs, picks, recs0) = let(q = nearplain(name, kind, s, p, flags, recs)) !is_string(q) ? q
+// Is the edge at p already rounded? Then the kernel, which works on the solid as it is, takes some other edge that is near.
+function softat(recs, p) = len([for (r = recs) if ((r[1] == "add" || r[1] == "cut") && (len(r[6]) > 0 || len(r[11]) > 0)) let(z = (p - r[3][0]) * r[3][3], q = tosk(r[3], p))
+  if (len([for (m = r[6]) if (m[2] < 3 && abs(m[0] - z) < 0.01 && len([for (e = r[12]) if (abs(e[2] - z) < 0.01 && segdist(q, e[0], e[1]) < 0.01) 1]) == 0) let(L = r[2][0] == "c" ? [for (c = r[2][1]) circ_pts(c, r[2][2] / 2)] : loops_of(r)) if (is_undef(L) || len(onloop(L, q)) > 0) 1]) > 0
+    || len([for (w = r[11]) let(d = p - w[0][0], t = d * w[0][3]) if (norm(d - t * w[0][3]) < 0.01 && t > w[3] && t < w[4]) 1]) > 0) 1]) > 0;
+function nearedge(name, kind, s, p, flags, recs, picks, recs0) = softat(recs0, p) ? "the edge at that point is already rounded" : let(q = nearplain(name, kind, s, p, flags, recs)) !is_string(q) ? q
   : let(a = nearchain(name, kind, s, p, flags, recs, picks, recs0)) !is_undef(a) ? a : let(b = nearcross(name, kind, s, p, recs, recs0)) !is_undef(b) ? b : q;
 // To round an edge picked by a point, first find where that edge is really there: it stops where a cut crosses it or another solid covers it,
 // and the kernel stops with it. These work on the records as they were before this fillet.
@@ -983,6 +987,7 @@ function nearchain(name, kind, s, p, flags, recs, picks, recs0) = let(
   : let(M = len(K) == 1 ? M1 : let(B = [for (j = K) let(o = recs0[j], y = (p - o[3][0]) * o[3][3]) wbox(o[3], y - 1, y + 1, bbp([for (P = loops_of(o)) each P]))]) reaching(recs0, [[for (c = [0 : 2]) min([for (b = B) b[0][c]])], [for (c = [0 : 2]) max([for (b = B) b[1][c]])]]))
   is_undef(M) ? undef
   : let(Z = rimset(M, recs0, K, p, n1), hit0 = [for (a = Z) for (g = a[4]) if (g[4] > 0 && len([for (q = picks) if (segdist(q, g[1], g[2]) < 0.01) 1]) > 0) g[4]], hit = len(Z) == 1 ? hit0 : reached(Z, hit0),
+        there = len([for (a = Z) for (g = a[4]) if (g[4] > 0 && segdist(p, g[1], g[2]) < 0.01) 1]) > 0,
         T = [for (a = Z) if (len([for (g = a[4]) if (isin(g[4], hit)) 1]) > 0) a],
         // an outline of something else that runs on from one of these
         stray = len(K) == 1 ? [] : [for (a = T) for (j = runson(M, a[1], loops_of(a[0]), [a[0][3], p])) if (!isin(j, K)) j],
@@ -991,7 +996,7 @@ function nearchain(name, kind, s, p, flags, recs, picks, recs0) = let(
         more = [for (a = T) for (g = a[4]) if (isin(g[4], hit)) let(x = (g[1] + g[2]) / 2 - NIP * (n1 + g[3])) for (q = M) if (q[0][1] != "cut" && (add ? q[2] != a[1] : q[2] > a[1]) && within(q, x))
           if (len([for (b = T) if (b[1] == q[2]) 1]) == 0) 1],
         W = [for (a = T) rimwork(a, hit, kind, s, add)])
-    (len(hit) == 0 || len(stray) > 0 || len(more) > 0 || isin(undef, W)) ? undef : applyrims(recs, T, W, kind, s);
+    (!there || len(stray) > 0 || len(more) > 0 || isin(undef, W)) ? undef : applyrims(recs, T, W, kind, s);
 // what one record gets: [pieces that stay sharp, extra wedges], or undef when it can't be drawn
 function rimwork(a, hit, kind, s, add) = let(r = a[0], z = a[2], way = a[3], G = a[4], m = len(G), rim = [z, way, kind, s], old = [for (q = r[6]) if (abs(q[0] - z) < 0.01 && q[1] == way) q], opp = [for (q = r[6]) if (abs(q[0] - z) >= 0.01) q[3]],
     before = [for (e = r[12]) if (abs(e[2] - z) < 0.01) e], flat = function(x) tosk(r[3], x),
@@ -1268,7 +1273,8 @@ module slab(r, grow) {
 }
 // a slab, and the stretches of its rounded rims that stay sharp put back
 module stay(r, grow) { multmatrix(mat(r[3])) for (e = r[12]) { d = u2(e[1] - e[0]); t = e[4] + 0.01; in = [-d[1], d[0]] * t * -grow; o = 0.01 * grow * [-d[1], d[0]];
-  translate([0, 0, e[3] > 0 ? e[2] - t : e[2] - 1]) linear_extrude(t + 1) { polygon([e[0] + o, e[1] + o, e[1] + in, e[0] + in]);
+  w = 0.003 * d;   // pieces overlap by a hair, or a film is left between them
+  translate([0, 0, e[3] > 0 ? e[2] - t : e[2] - 1]) linear_extrude(t + 1) { polygon([e[0] + o - w, e[1] + o + w, e[1] + in + w, e[0] + in - w]);
     // fill the fan between this piece and the one that goes on from it
     for (f = r[12]) if (f != e && norm(f[0] - e[1]) < 1e-4) { g = u2(f[1] - f[0]); if (d * g > -0.9) { im = [-g[1], g[0]] * t * -grow; polygon([e[1], e[1] + in, e[1] + (in + im) / (1 + d * g), e[1] + im]); } } } } }
 module slabs(r, grow) {
