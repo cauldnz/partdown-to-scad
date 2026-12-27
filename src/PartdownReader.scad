@@ -680,6 +680,7 @@ function mkshell(name, a, recs) = let(w = nv(a, "wall"), on = na(a, "open"), n =
         rims = n > 1 ? [] : [for (m = r[6]) let(e = m[1] * (r[3][3] * ax)) if (!isin(e, E)) let(q = m[2] == 1 ? m[3] - w : m[3] - 0.5858 * w) if (q > 0.01) [e < 0 ? z0 : z1, m[1], m[2], q, 1]],
         fr = r[3], soft = idn(na(a, "inside")) == "round", one = isin(-1, E) == isin(1, E) ? 0 : isin(1, E) ? -1 : 1)
     (len(rims) > 0 && (len(strips) > 0 || len([for (x = X) if (abs(x[1] - w) > 1e-6) 1]) > 0)) ? fail(name, "shell except: or an open side beside a rounded edge")
+    : len([for (q = recs) for (m = q[6]) if (isin(m[1] * (q[3][3] * ax), E)) 1]) > 0 ? fail(name, "shell with a rounded edge round an open end: round that edge after the shell")
     : z1 - z0 < 0.01 ? fail(name, "shell leaves no room inside")
     : [[for (i = [0 : n - 1]) let(a0 = i == 0 ? z0 : T[i][0] + w, b0 = i == n - 1 ? z1 : T[i][1] - w) if (b0 > a0) upd(rec(i == 0 ? name : str(name, "#", i), "cut", ["in", T[i][2][2], w, strips, soft], fr, a0, b0, ["shell", one, w], undef), 6, rims),
         for (i = [0 : 1 : n - 2]) rec(str(name, "#n", i), "cut", ["both", ["in", T[i][2][2], w, [], soft], ["in", T[i + 1][2][2], w, [], soft]], fr, max(z0, T[i][1] - w) - 0.001, min(z1, T[i + 1][0] + w) + 0.001, ["shell", 0, w], undef)], [], []];
@@ -699,10 +700,11 @@ function mklip(name, a, recs) = let(on = pa(a, 0), al = na(a, "along"), w = nv(a
     nm = is_undef(al) ? undef : al[0] == "i" ? al[1] : (al[0] == "d" && isside(al[2])) ? idn(al[1]) : undef, k = is_undef(nm) ? undef : recidx(nm, recs), c = is_undef(k) ? undef : recs[k], inner = !is_undef(c) && c[9][0] == "shell")
   h == 0 ? [[], [], []] : (!is_num(w) || !is_num(h)) ? fail(name, "lip needs a width and a height") : (is_undef(f) || !sameaxis(f, b[3])) ? fail(name, "lip works only on a flat end of the first extrude")
   : (is_undef(c) || !(inner || k == 0)) ? fail(name, "lip works only along the sides of the first extrude, or along a shell")
-  : len([for (q = recs) if (rkind(q) == 1) 1]) > 1 || !(b[2][0] == "sk" || b[2][0] == "t") || len([for (m = concat([for (q = recs) if (rkind(q) == 1) each concat(q[6], q[11])])) 1]) > 0 || (inner && len(c[2][3]) > 0) ? fail(name, "lip on a part with more than one extrude, an open side or rounded edges")
+  : len([for (q = recs) if (rkind(q) == 1) 1]) > 1 || !(b[2][0] == "sk" || b[2][0] == "t") || len([for (m = concat([for (q = recs) if (rkind(q) == 1) each concat(q[6], q[11])])) 1]) > 0 || len([for (q = recs) if (len(q[9]) > 0 && q[9][0] == "shell" && q[2][0] == "in" && len(q[2][3]) > 0) 1]) > 0 ? fail(name, "lip on a part with more than one extrude, an open side or rounded edges")
   : len([for (q = recs) if (len(q[9]) > 0 && q[9][0] == "shell" && w > q[9][2] - 0.01) 1]) > 0 ? fail(name, "a lip as wide as the wall or wider")
   : let(bb = skbb(b[2][0] == "sk" ? b[2][1] : b[2][2]), box = wbox(b[3], (f[0] - b[3][0]) * b[3][3] - abs(h), (f[0] - b[3][0]) * b[3][3] + abs(h), bb),
-        z = (f[0] - b[3][0]) * b[3][3], way = f[3] * b[3][3] > 0 ? 1 : -1, wl = inner ? c[9][2] : 0, P = ["ring", b[2], inner ? max(0, wl - w) : 0, inner ? wl : w, inner && c[2][4]],
+        z = (f[0] - b[3][0]) * b[3][3], way = f[3] * b[3][3] > 0 ? 1 : -1, wl = inner ? c[9][2] : 0, g = h > 0 ? 0 : 0.02,   // a groove goes a hair past the wall, or a film is left
+        P = ["ring", b[2], inner ? wl - w : -g, inner ? wl + g : w, inner && c[2][4]],
         other = [for (q = recs) if (q[0] != b[0] && !(len(q[9]) > 0 && (q[9][0] == "shell" || q[9][0] == "split" || q[9][0] == "lip")) && (is_undef(truebox(q)) || boxmeet(truebox(q), box))) 1])
     len(other) > 0 ? fail(name, "lip on a face that another feature reaches")
     : h > 0 ? [[rec(name, "add", P, b[3], way > 0 ? z - 0.001 : z - h, way > 0 ? z + h : z + 0.001, ["lip"], bb)], [], []]
