@@ -1,0 +1,13 @@
+partdown 3
+part "Rim thin place" {
+  material "PETG"
+  // The wall between the notch and the round bite is thinner than twice the rounding
+  sketch plan on xy {
+    block = rect(50 mm, 30 mm)
+    bite = circle(r: 9 mm, center: [0 mm, 15 mm])
+    notch = rect(8 mm, 20 mm, center: [0 mm, -5.6 mm])
+    outline = block - bite - notch
+  }
+  body = extrude(plan, 8 mm)
+  soft = fillet(edges(body.top, body.sides), 1.5 mm)
+}

@@ -1,0 +1,13 @@
+partdown 3
+part "Rim thin arm" {
+  material "PETG"
+  // The arm is only just thicker than its two rounds together
+  sketch plan on xy {
+    block = rect(20 mm, 30 mm)
+    arm = rect(24 mm, 4.1 mm, center: [20 mm, 10 mm])
+    leg = rect(4.1 mm, 20 mm, center: [29.95 mm, 2.05 mm])
+    outline = block + arm + leg
+  }
+  body = extrude(plan, 10 mm)
+  soft = fillet(edges(body.top, body.sides), 2 mm)
+}

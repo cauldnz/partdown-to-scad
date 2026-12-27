@@ -1,0 +1,13 @@
+partdown 3
+part "Rim two outlines" {
+  material "PETG"
+  sketch plan on xy { p = rect(60 mm, 30 mm) }
+  plate = extrude(plan, 6 mm)
+  sketch slot_plan on plate.top {
+    a = slot(from: [-18 mm, -6 mm], to: [-18 mm, 6 mm], width: 5 mm)
+    b = slot(from: [18 mm, -6 mm], to: [18 mm, 6 mm], width: 5 mm)
+  }
+  slots = cut(slot_plan)
+  soft = fillet(edges(plate.top, slots.walls), 1.5 mm)
+  bed = chamfer(edges(plate.bottom, slots.walls), 1 mm)
+}

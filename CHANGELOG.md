@@ -4,6 +4,7 @@
 
 - Fixed: the rounded foot of a tab hung out over a plate edge that was already rounded. It now stops there, with a note (#10).
 - Fixed: a rounded foot is mitred at square corners, as in 3D Builds.
+- Faster: long texts, and parts with many rounded edges, thin places or `offset()` outlines. The slowest test part went from 52 to 5 seconds of computing time, and most slow ones take about half (#4).
 - Fixed: picking the outer edge of a plate by a point also rounded the holes drawn in the same sketch (#13).
 - Fixed: when one end of a solid ran into another solid, the rounding at its other end could be left out.
 - Fixed: a point on an edge that is already gone, or already rounded, now gives a note. 3D Builds takes the nearest other edge there.
