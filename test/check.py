@@ -38,7 +38,7 @@ def one(f):
         d = np.sqrt(igl.point_mesh_squared_distance(np.array(x["points"]), v.reshape(-1, 3), np.arange(len(v) * 3).reshape(-1, 3).astype(np.int64))[0])
         # the volume limit is tight because these parts are simple, and a rounding on the wrong edge is only a sliver
         ok = size <= 0.1 and abs(dv) <= x.get("volume_within", 0.1) and d.max() <= 0.2; notes = re.findall(r'PARTDOWN WARNING ([^"\n]*)', o)
-        got, why = "right" if ok else "note" if notes else "WRONG", f"box off {size:.3f} mm, volume {dv:+.3f}%, surface off {d.max():.3f} mm" + (" | " + notes[0][:90] if notes else "")
+        got, why = "note" if notes else "right" if ok else "WRONG", f"box off {size:.3f} mm, volume {dv:+.3f}%, surface off {d.max():.3f} mm" + (" | " + notes[0][:90] if notes else "")
     return n, got == want, (f"{got}, expected {want}: " if got != want else "") + why, sec
 
 if __name__ == "__main__":

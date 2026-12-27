@@ -1,5 +1,4 @@
 partdown 3
-// expect: note
 part "Near rim side partly hidden" {
   material "PETG"
   sketch p on xy { o = polygon([[-30 mm, -20 mm], [30 mm, -20 mm], [30 mm, 20 mm], [-30 mm, 20 mm]], corner: [8 mm, 8 mm, 0, 0]) }

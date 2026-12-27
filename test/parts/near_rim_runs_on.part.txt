@@ -1,5 +1,4 @@
 partdown 3
-// expect: note
 part "Near rim runs on" {
   material "PETG"
   sketch p on xy { o = rect(40 mm, 20 mm) }

@@ -1,0 +1,9 @@
+partdown 3
+part "Two plates in line" {
+  material "PETG"
+  sketch p on xy { o = rect(30 mm, 20 mm, center: [-10 mm, 0], corner: [5 mm, 0, 0, 5 mm]) }
+  left = extrude(p, 6 mm)
+  sketch q on xy { o = rect(30 mm, 20 mm, center: [12 mm, 0], corner: [0, 7 mm, 7 mm, 0]) }
+  right = extrude(q, 6 mm)
+  soft = fillet(edges(near: [0, -10 mm, 6 mm]), 1.5 mm)
+}
