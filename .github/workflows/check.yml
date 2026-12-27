@@ -13,8 +13,8 @@ jobs:
         with: { node-version: 22 }
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
-      - run: sudo apt-get update -q && sudo apt-get install -yq fonts-liberation && pip install -q numpy libigl
       - run: test/setup.sh
       - run: python3 test/check.py
+      - run: python3 test/refused.py
       - run: python3 test/convert.py
       - run: python3 src/partdown2scad.py examples/peg_rail.part.txt /tmp/rail.scad --by Test --licence Test --check

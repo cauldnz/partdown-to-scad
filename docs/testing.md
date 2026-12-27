@@ -5,8 +5,7 @@
 ## Every change: `test/check.py`
 
 ```
-test/setup.sh                       # once: BOSL2, fonts, OpenSCAD as WebAssembly (needs Node)
-pip install numpy libigl
+test/setup.sh                       # once: BOSL2, fonts, OpenSCAD as WebAssembly (needs Node), numpy and libigl
 python3 test/check.py
 ```
 
@@ -18,6 +17,10 @@ A part passes when its box is within 0.1 mm, its volume and its surface area wit
 - `// expect: plate`: the reader should refuse
 
 To add a part, put it in `test/parts` and run `python3 test/check.py --record its_name`. Recording needs the 3D Builds kernel. Any 3D Builds design explains how to fetch its own. Point `PD_KERNEL` at a folder with a `cadpath` file (the path of the program) and an empty `lab/project` folder.
+
+## Values that can't be: `test/refused.py`
+
+3D Builds refuses the square root of a negative number, a size of 0 and the like. `python3 test/refused.py` checks that the reader shows its error plate for each of these and says what is wrong. GitHub runs it on every pull request.
 
 ## After changing the converter: `test/convert.py`
 

@@ -1,0 +1,43 @@
+partdown 3
+part "Boxes" {
+  sketch p on xy { o = rect(40 mm, 30 mm, corner: 5 mm) }
+  a = extrude(p, 10 mm)
+  a_rim = fillet(edges(a.top, a.sides), 1 mm)
+  sketch p0 on xy { o = rect(40 mm, 30 mm, center: [0 mm, 200 mm], corner: 5 mm) }
+  b0 = extrude(p0, 10 mm)
+  b0_rim = fillet(edges(b0.top, b0.sides), 1 mm)
+  sketch p1 on xy { o = rect(40 mm, 30 mm, center: [60 mm, 200 mm], corner: 5 mm) }
+  b1 = extrude(p1, 10 mm)
+  b1_rim = fillet(edges(b1.top, b1.sides), 1 mm)
+  sketch p2 on xy { o = rect(40 mm, 30 mm, center: [120 mm, 200 mm], corner: 5 mm) }
+  b2 = extrude(p2, 10 mm)
+  b2_rim = fillet(edges(b2.top, b2.sides), 1 mm)
+  sketch p3 on xy { o = rect(40 mm, 30 mm, center: [180 mm, 200 mm], corner: 5 mm) }
+  b3 = extrude(p3, 10 mm)
+  b3_rim = fillet(edges(b3.top, b3.sides), 1 mm)
+  sketch p4 on xy { o = rect(40 mm, 30 mm, center: [240 mm, 200 mm], corner: 5 mm) }
+  b4 = extrude(p4, 10 mm)
+  b4_rim = fillet(edges(b4.top, b4.sides), 1 mm)
+  sketch p5 on xy { o = rect(40 mm, 30 mm, center: [300 mm, 200 mm], corner: 5 mm) }
+  b5 = extrude(p5, 10 mm)
+  b5_rim = fillet(edges(b5.top, b5.sides), 1 mm)
+  sketch p6 on xy { o = rect(40 mm, 30 mm, center: [0 mm, 250 mm], corner: 5 mm) }
+  b6 = extrude(p6, 10 mm)
+  b6_rim = fillet(edges(b6.top, b6.sides), 1 mm)
+  sketch p7 on xy { o = rect(40 mm, 30 mm, center: [60 mm, 250 mm], corner: 5 mm) }
+  b7 = extrude(p7, 10 mm)
+  b7_rim = fillet(edges(b7.top, b7.sides), 1 mm)
+  sketch p8 on xy { o = rect(40 mm, 30 mm, center: [120 mm, 250 mm], corner: 5 mm) }
+  b8 = extrude(p8, 10 mm)
+  b8_rim = fillet(edges(b8.top, b8.sides), 1 mm)
+  sketch p9 on xy { o = rect(40 mm, 30 mm, center: [180 mm, 250 mm], corner: 5 mm) }
+  b9 = extrude(p9, 10 mm)
+  b9_rim = fillet(edges(b9.top, b9.sides), 1 mm)
+  sketch p10 on xy { o = rect(40 mm, 30 mm, center: [240 mm, 250 mm], corner: 5 mm) }
+  b10 = extrude(p10, 10 mm)
+  b10_rim = fillet(edges(b10.top, b10.sides), 1 mm)
+  sketch p11 on xy { o = rect(40 mm, 30 mm, center: [300 mm, 250 mm], corner: 5 mm) }
+  b11 = extrude(p11, 10 mm)
+  b11_rim = fillet(edges(b11.top, b11.sides), 1 mm)
+  kept = cut(below: xz(-100 mm))
+}

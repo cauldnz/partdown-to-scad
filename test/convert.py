@@ -76,7 +76,7 @@ def render(scad, params):
         return r.stdout + r.stderr, out.read_bytes() if out.exists() else b""
 
 log, _ = render(old_scad, mixed)
-expect("mixed ends report an OpenSCAD error", bool(c.render_problem(log)), True)
+expect("mixed ends get the plate, with the reason", re.findall(r'PARTDOWN ERROR ([^"\n]*)', log)[:1], ["fy: sqrt of a negative number (-375)"])
 with patch.object(c, "check_cases", return_value=[("mixed ends", mixed)]):
     expect("the checker rejects that export", c.check(old_ring, old_scad, old_sliders), False)
 expect("an OpenSCAD warning isn't an error", c.render_problem("WARNING: example"), None)

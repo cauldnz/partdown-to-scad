@@ -84,7 +84,7 @@ It also names any parameter that stays fixed. `box.scad` is the whole customiser
 
 ## 3. Check it
 
-Once, to fetch OpenSCAD, BOSL2 and the fonts (needs [Node](https://nodejs.org) 22):
+Once, to fetch OpenSCAD, BOSL2, the fonts and two Python packages (needs [Node](https://nodejs.org) 22):
 
 ```
 test/setup.sh
@@ -107,6 +107,7 @@ It draws the part as designed, at both ends of each slider, with each choice in 
 | You see | Do this |
 | --- | --- |
 | `BAD ... error plate: grip: can't draw ...` | Tell Claude the words after `error plate`. [supported.md](supported.md) says what to write instead |
+| `BAD ... error plate: fy: sqrt of a negative number (-375)` | Those settings give a sum with no answer, or a size of 0 or less. Narrow the sliders, or limit the value with `min` or `max` |
 | `BAD ... OpenSCAD error: ...` | The export is not reliable, even if there is an STL. Fix the expression or narrow the ranges before publishing |
 | `note: ... rounded edge left sharp` | Ask Claude to round that edge another way. If you're happy with it sharp, add `--hide-notes` |
 | Something that looks wrong | Narrow that slider's range |
@@ -114,7 +115,7 @@ It draws the part as designed, at both ends of each slider, with each choice in 
 | `CLASH` | Those ends don't work together. Narrow one of them if people are likely to go there |
 | `CAN'T BUILD` | The text doesn't build as it is, often because it uses another file. Ask Claude to put everything in one part |
 
-Move each slider to both ends in 3D Builds too, and look at the part. To have `--check` compare every one with 3D Builds for you, set `PD_KERNEL` as in [testing.md](testing.md). The last three lines of the table come from that.
+Move each slider to both ends in 3D Builds too, and look at the part. To have `--check` compare every one with 3D Builds for you, set `PD_KERNEL` as in [testing.md](testing.md). It needs `pip install numpy libigl`, which `test/setup.sh` runs for you. The last three lines of the table come from that.
 
 ## 4. Try it on MakerWorld
 

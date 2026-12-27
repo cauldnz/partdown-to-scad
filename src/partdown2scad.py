@@ -91,7 +91,7 @@ def convert(text, title=None, by=None, licence=None, hide_notes=False, reader=he
         body = body.replace(old, new)
     # Whoever opens the customiser has sliders and no text, so the plate talks about those.
     swap("""lines = concat(["PARTDOWN READER CAN'T DRAW THIS PART", "", "Send a screenshot of this plate to your AI:", ""], ASK_ERR, ["", str("Partdown Reader ", READER_VERSION)]);""",
-         """lines = ["THESE SETTINGS DON'T WORK TOGETHER", "", "Go back to the ones it started with,", "then change one at a time."];""")
+         """lines = concat(["THESE SETTINGS DON'T WORK TOGETHER", ""], [for (e = NUMERR) each wrap1(e, 46)], len(NUMERR) > 0 ? [""] : [], ["Go back to the ones it started with,", "then change one at a time."]);""")
     if hide_notes: swap("if (len(WARN) > 0) warn_notes();", "")
     hidden = [mark.strip(), f'partdown = "{quoted}";', f"parameters = str({typed});" if sliders else 'parameters = "";', 'rims = "smooth"; rim_step = 0.2; circle_sides = 128;']
     return "\n".join(head) + "\n\n" + "\n".join(hidden) + "\n" + body, sliders, fixed
@@ -146,7 +146,8 @@ def check(text, scad, sliders):
     kernel = bool(os.environ.get("PD_KERNEL"))
     if kernel:
         argv, sys.argv = sys.argv, ["scoreboard.py", "none"]; sys.path.insert(0, str(repo / "test"))
-        import numpy as np, scoreboard as sb
+        try: import numpy as np, igl, scoreboard as sb
+        except ModuleNotFoundError: sys.exit("Comparing with 3D Builds needs two more packages. Run: pip install numpy libigl")
         sys.argv = argv
     cases = check_cases(sliders)
     count = collections.Counter(); slowest = 0
