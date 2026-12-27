@@ -1,0 +1,7 @@
+partdown 3
+part "An L-shaped box open at a side of its inside corner" {
+  material "PETG"
+  sketch p on xy { o = polygon([[-30 mm, -20 mm], [30 mm, -20 mm], [30 mm, 0], [0, 0], [0, 20 mm], [-30 mm, 20 mm]]) }
+  box = extrude(p, 25 mm)
+  hollow = shell(open: box.side(o.edge[2]) + box.side(o.edge[3]), wall: 3 mm)
+}

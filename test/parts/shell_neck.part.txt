@@ -1,0 +1,11 @@
+partdown 3
+part "A bottle, a box with a neck, hollowed" {
+  material "PETG"
+  sketch p on xy { o = rect(60 mm, 40 mm, corner: 5 mm) }
+  box = extrude(p, 25 mm)
+  sketch q on box.top { b = circle(d: 20 mm) }
+  neck = extrude(q, 10 mm)
+  sketch q2 on neck.top { b = circle(d: 28 mm) }
+  cap = extrude(q2, 6 mm)
+  hollow = shell(open: cap.top, wall: 2 mm)
+}

@@ -1,0 +1,7 @@
+partdown 3
+part "A box open at the front and the right" {
+  material "PETG"
+  sketch p on xy { o = polygon([[-30 mm, -20 mm], [30 mm, -20 mm], [30 mm, 5 mm], [10 mm, 20 mm], [-30 mm, 20 mm]]) }
+  box = extrude(p, 25 mm)
+  hollow = shell(open: box.front + box.right, wall: 2 mm)
+}

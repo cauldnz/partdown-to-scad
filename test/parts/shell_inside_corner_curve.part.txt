@@ -1,0 +1,7 @@
+partdown 3
+// expect: note
+part "An inside corner beside a curve" {
+  sketch p on xy { o = rect(60 mm, 40 mm) + circle(d: 30 mm, center: [30 mm, 0]) }
+  box = extrude(p, 25 mm)
+  hollow = shell(open: box.top, wall: 3 mm)
+}

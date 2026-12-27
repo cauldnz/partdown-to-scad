@@ -10,6 +10,10 @@
 - Fixed: a point on an edge that is already gone, or already rounded, now gives a note. 3D Builds takes the nearest other edge there.
 - Fixed: an edge that meets one rounded by an earlier step now gives a note. 3D Builds runs the rounding on along the earlier one.
 - New: point picks work where the outline runs on into another shape, beside a corner that stays sharp, and with several fillets on one rim (#7).
+- New: `split`, and `lip` for lids and boxes that fit together (#8).
+- New: `shell` can be open at any flat side, at several faces or at none, and works on a box with a neck (#8).
+- Fixed: a hollow behind an inside corner of an outline is sharp, as in 3D Builds. It was drawn round.
+- Fixed: `shell` after rounding its open end was drawn wrong. It now gives the error plate, which says to round it afterwards.
 - New: `test/fuzz.py` makes random parts and compares the reader with 3D Builds.
 
 ## 2026-12-27, second release
