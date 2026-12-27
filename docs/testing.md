@@ -33,13 +33,11 @@ Last full run, 27 December 2026:
 
 | Set | Counted | Right | Plate | Note | Wrong | Blank |
 | --- | --- | --- | --- | --- | --- | --- |
-| Public parts | 237 | 227 | 8 | 2 | 0 | 0 |
+| Public parts | 237 | 228 | 7 | 2 | 0 | 0 |
 | MakerWorld models, rebuilt as Partdown | 91 | 81 | 2 | 8 | 0 | 0 |
 | Real 3D Builds projects | 47 | 43 | 0 | 4 | 0 | 0 |
-| Earlier rounds | 12 | 11 | 0 | 0 | 1 | 0 |
-| All | 387 | 362 | 10 | 14 | 1 | 0 |
-
-The wrong one is off by 0.6 mm at one small spot ([#10](../../../issues/10)). Earlier runs missed it, because the check samples random points.
+| Earlier rounds | 12 | 12 | 0 | 0 | 0 | 0 |
+| All | 387 | 364 | 9 | 14 | 0 | 0 |
 
 What that number leaves out:
 
