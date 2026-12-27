@@ -859,7 +859,25 @@ function mkedge(name, kind, a, recs) = let(what = kind == 1 ? "rounded edge" : "
     sharp = function(why) [recs, [str(name, ": ", what, " left sharp (", why, ")")]])
   len(extra) > 0 ? sharp(str(extra[0], ": is not read here")) : is_list(size) ? sharp("two sizes on one edge") : !is_num(size) ? sharp("its size can't be worked out") : size <= 0 ? [recs, []]
   : let(q = edgeall(name, kind, size, what, esum(pa(a, 0)), recs, []), over = len([for (i = [len(recs) : 1 : len(q[0]) - 1]) if (q[0][i][1] == "flare" && q[0][i][9][2] == "over") 1]) > 0)
-    [[for (i = [0 : 1 : len(q[0]) - 1]) let(r = q[0][i], o = recs[i]) (i < len(recs) && r[0] == o[0] && (r[2] != o[2] || r[6] != o[6] || r[11] != o[11] || r[12] != o[12])) ? upd(r, 13, concat(r[13], [[name, o[2], o[6], o[11], o[12]]])) : r], over ? concat(q[1], [str(name, ": its foot stops where it reaches an edge that is already rounded")]) : q[1]];
+    [[for (i = [0 : 1 : len(q[0]) - 1]) let(r = q[0][i], o = recs[i]) (i < len(recs) && r[0] == o[0] && (r[2] != o[2] || r[6] != o[6] || r[11] != o[11] || r[12] != o[12])) ? upd(r, 13, concat(r[13], [[name, o[2], o[6], o[11], o[12]]])) : r], over ? concat(q[1], [str(name, ": its foot stops where it reaches an edge that is already rounded")]) : meetsround(recs, q[0]) ?
+      concat(q[1], [str(name, ": it meets an edge that an earlier step rounded. 3D Builds runs on along that edge, here it stops there. ", kind == 1 ? "Put both edges in one fillet" : "Put the chamfer before the fillet")]) : q[1]];
+// An edge that meets one which is round already has no corner there: it turns smoothly into the end of that round, and the kernel goes on down
+// along it. That isn't drawn. A bevel leaves a corner, and edges of one fillet meet in a corner too.
+// the rounded edges of a record as [from, to] in space. kinds: 1 round, 2 bevel
+function softsegs(r, kinds) = !(r[1] == "add" || r[1] == "cut") ? [] : let(E = [for (m = r[6]) if (isin(m[2], kinds)) m], L = len(E) == 0 ? undef : r[2][0] == "c" ? [for (c = r[2][1]) circ_pts(c, r[2][2] / 2)] : loops_of(r))
+  concat(is_undef(L) ? [] : [for (m = E) let(S = [for (e = r[12]) if (abs(e[2] - m[0]) < 0.01) e]) for (P = L) for (i = [0 : len(P) - 1]) let(a = P[i], b = P[(i + 1) % len(P)], n = norm(b - a)) if (n > 1e-4)
+      let(d = (b - a) / n, C = [for (e = S) if (segdist((e[0] + e[1]) / 2, a, b) < 0.01 || segdist((a + b) / 2, e[0], e[1]) < 0.01) [(e[0] - a) * d, (e[1] - a) * d]], T = qs([for (t = concat([0, n], [for (c = C) each c])) if (t >= 0 && t <= n) t]))
+      for (k = [0 : 1 : len(T) - 2]) if (T[k + 1] - T[k] > 0.01 && len([for (c = C) let(t = (T[k] + T[k + 1]) / 2) if (t > c[0] && t < c[1]) 1]) == 0) [fromsk(r[3], a + d * T[k], m[0]), fromsk(r[3], a + d * T[k + 1], m[0])]],
+    [for (w = r[11]) if (isin(w[1], kinds)) [w[0][0] + w[0][3] * w[3], w[0][0] + w[0][3] * w[4]]]);
+function segbox(e) = [[for (j = [0 : 2]) min(e[0][j], e[1][j])], [for (j = [0 : 2]) max(e[0][j], e[1][j])]];
+function segsbox(E) = [[for (j = [0 : 2]) min([for (e = E) min(e[0][j], e[1][j])])], [for (j = [0 : 2]) max([for (e = E) max(e[0][j], e[1][j])])]];
+// do two lines in space touch, at an angle?
+function segscross(e, f) = let(u = e[1] - e[0], v = f[1] - f[0], w = e[0] - f[0], n = cross(u, v), q = n * n) sqrt(q) < SHARP * norm(u) * norm(v) ? false
+  : let(s = max(0, min(1, cross(v, w) * n / q)), t = max(0, min(1, cross(u, w) * n / q))) norm(w + u * s - v * t) < 0.015;
+function meetsround(was, now) = let(O = [for (r = was) each softsegs(r, [1])]) len(O) == 0 ? false
+  : let(ob = segsbox(O), N = [for (i = [0 : 1 : len(was) - 1]) let(a = was[i], b = now[i]) if (a[6] != b[6] || a[11] != b[11] || a[12] != b[12]) let(A = softsegs(a, [1, 2]))
+        for (e = softsegs(b, [1, 2])) if (boxmeet(segbox(e), ob, 0.02)) let(c = (e[0] + e[1]) / 2) if (len([for (o = A) if (norm(cross(u3(o[1] - o[0]), c - o[0])) < 0.01 && (c - o[0]) * (c - o[1]) < 0) 1]) == 0) e])
+  len(N) == 0 ? false : let(nb = segsbox(N), P = [for (o = O) if (boxmeet(segbox(o), nb, 0.02)) o]) len([for (e = N) let(k = segbox(e)) for (o = P) if (boxmeet(segbox(o), k, 0.02) && segscross(e, o)) 1]) > 0;
 // Straight edges picked with near: a point. The kernel rounds only the stretch that the point lies on, so the new wedges end where it does.
 function trimto(p, recs, was) = let(M0 = [for (i = [0 : 1 : len(recs) - 1]) let(r = recs[i], n = i < len(was) ? len(was[i][11]) : 0) if (is_list(r[11]) && len(r[11]) > n) [i, n]])
   len(M0) == 0 ? recs : let(w = recs[M0[0][0]][11][M0[0][1]], o = w[0][0], ax = w[0][3], cutter = recs[M0[0][0]][1] == "cut",
