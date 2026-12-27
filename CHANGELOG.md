@@ -5,6 +5,7 @@
 - Fixed: a sum with no answer, such as the square root of a negative number, was drawn as something else. The reader now shows its plate and says which line it is in and why, as 3D Builds does. The same goes for dividing by zero, a size, height or radius of 0 or less, a corner radius that doesn't fit, a count that isn't a whole number, and an outline that crosses itself (#38).
 - Fixed: the pump ring lost its bore when two sliders were changed together. Its ranges are narrower now, and still cover the 64 mm bore (#38).
 - Fixed: `--check` also tries pairs of slider ends, and fails on an OpenSCAD error even if it wrote a file (#38).
+- Fixed: a parameter called `N`, `R`, `T` or another name that the drawing code uses for itself broke the customiser.
 - Fixed: two lofted cuts that share a sketch left a sheet across the slot (#40).
 - Fixed: a rounded rim went sharp beside a slanted tab when a block level with the top was added later (#41).
 - Fixed: `loft` takes outlines made with `round(...)` (#8).
