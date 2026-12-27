@@ -29,7 +29,16 @@ It checks which sliders and dropdowns `src/partdown2scad.py` makes, and that the
 
 ## Before a release: `test/scoreboard.py`
 
-This is a wider run over parts that aren't in this repo, because most are other people's designs. Put them in a folder with one sub-folder per set, set `PD_PARTS` to it, and run `python3 test/scoreboard.py --name before`. After a change, `--name after --base before` lists every part whose result moved. It needs the kernel.
+This is a wider run over a private test set: parts that aren't in this repo, because most are other people's designs. Run `python3 test/scoreboard.py --name before`. After a change, `--name after --base before` lists every part whose result moved. It needs the kernel.
+
+### Your private test set
+
+Keep the designs you can't share in `parts-private/`, one sub-folder per set, each part as `name.part.txt`. Git ignores that folder. To keep it somewhere else, such as a private repo of your own, point `PD_PARTS` at it. The scoreboard adds this repo's own parts as the set `repo`.
+
+When a private design shows a fault, it goes in two places:
+
+1. **The design itself** goes in the private set.
+2. **A small part you wrote that shows the same fault** goes in `test/parts`, where GitHub checks it on every pull request.
 
 The bar: nothing drawn wrong without a note, nothing blank, and 90% right on the first paste.
 

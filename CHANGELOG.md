@@ -5,6 +5,7 @@
 - Fixed: a `revolve`, or a `cut` round an axis, whose sketch lies to the left of the axis wasn't drawn, and gave no note. It is now drawn as 3D Builds does, part turns included (#32).
 - Fixed: a part turn with shapes on both sides of the axis turned both the same way. The sketch now turns as one, like a hinge (#34).
 - New: every release has a version number. It's in the reader, in every customiser the converter makes, and on the plates and notes, so a screenshot says which one drew it (#35).
+- New: how to keep a private test set beside the public one ([docs/testing.md](docs/testing.md#your-private-test-set)).
 
 ## 1.0.0, 2026-12-27
 
