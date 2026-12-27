@@ -1,0 +1,11 @@
+partdown 3
+// expect: note
+part "Two sizes on one rim" {
+  material "PETG"
+  sketch p on xy { o = rect(60 mm, 40 mm, corner: 10 mm) }
+  plate = extrude(p, 10 mm)
+  sketch s on xy(10 mm) { o = rect(8 mm, 60 mm) }
+  slot = cut(s, depth: 4 mm)
+  soft_r = fillet(edges(near: [30 mm, 0, 10 mm]), 2 mm)
+  soft_l = fillet(edges(near: [-30 mm, 0, 10 mm]), 1 mm)
+}

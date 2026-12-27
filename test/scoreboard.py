@@ -53,8 +53,10 @@ def one(sf):
             q = OUT / f"{name}_turn_{i}.scad"; q.write_text(open(reader).read().replace("THREAD_TURN = undef;", f"THREAD_TURN = {i/10 + 0.03};", 1)); g = one_at(sf, str(q))
             if g[2] == "right": return (*g[:3], g[3] + f" (thread start {i/10 + 0.03:.2f})", r[4])
     return r
+def part_name(s, f):   # with its folder, as two folders of one set may use the same name
+    f = pathlib.Path(f); return (f.parent.name + "_" if f.parent.name != s else "") + f.name.replace(".part.txt", "")
 def one_at(sf, reader):
-    s, f = sf; n = os.path.basename(f).replace(".part.txt", ""); t0 = time.time(); ref, err = kernel(f)
+    s, f = sf; n = part_name(s, f); t0 = time.time(); ref, err = kernel(f)
     if err: return s, n, "n/a", err[:160], 0
     m = OUT / f"{name}_{s}_{n}.stl"; m.unlink(missing_ok=True); t0 = time.time()
     try: r = subprocess.run(["node", str(here / "run.mjs"), f, str(m), ""], capture_output=True, text=True, timeout=150, env=dict(os.environ, PD_SCAD=reader)); o = r.stdout + r.stderr

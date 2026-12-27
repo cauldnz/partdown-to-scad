@@ -1,0 +1,8 @@
+partdown 3
+part "Rim after its corners" {
+  material "PETG"
+  sketch p on xy { o = rect(50 mm, 30 mm) }
+  plate = extrude(p, 6 mm)
+  round_corners = fillet(edges(plate.sides, vertical), 6 mm)
+  soft = fillet(edges(near: [25 mm, 0, 6 mm]), 1.5 mm)
+}

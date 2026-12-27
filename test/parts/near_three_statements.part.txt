@@ -1,0 +1,11 @@
+partdown 3
+part "Three picks one by one" {
+  material "PETG"
+  sketch p on xy { o = rect(60 mm, 40 mm, corner: 10 mm) }
+  plate = extrude(p, 10 mm)
+  sketch s on xy(10 mm) { o = rect(8 mm, 60 mm) + rect(80 mm, 6 mm) }
+  slots = cut(s, depth: 4 mm)
+  a = fillet(edges(near: [30 mm, 6 mm, 10 mm]), 2 mm)
+  b = fillet(edges(near: [-30 mm, 6 mm, 10 mm]), 2 mm)
+  c = fillet(edges(near: [-30 mm, -6 mm, 10 mm]), 2 mm)
+}

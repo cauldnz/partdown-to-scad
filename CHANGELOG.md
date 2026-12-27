@@ -5,6 +5,12 @@
 - Fixed: the rounded foot of a tab hung out over a plate edge that was already rounded. It now stops there, with a note (#10).
 - Fixed: a rounded foot is mitred at square corners, as in 3D Builds.
 - Faster: long texts, and parts with many rounded edges, thin places or `offset()` outlines. The slowest test part went from 52 to 5 seconds of computing time, and most slow ones take about half (#4).
+- Fixed: picking the outer edge of a plate by a point also rounded the holes drawn in the same sketch (#13).
+- Fixed: when one end of a solid ran into another solid, the rounding at its other end could be left out.
+- Fixed: a point on an edge that is already gone, or already rounded, now gives a note. 3D Builds takes the nearest other edge there.
+- Fixed: an edge that meets one rounded by an earlier step now gives a note. 3D Builds runs the rounding on along the earlier one.
+- New: point picks work where the outline runs on into another shape, beside a corner that stays sharp, and with several fillets on one rim (#7).
+- New: `test/fuzz.py` makes random parts and compares the reader with 3D Builds.
 
 ## 2026-12-27, second release
 

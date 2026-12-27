@@ -1,0 +1,8 @@
+partdown 3
+part "Top rim then bottom rim" {
+  material "PETG"
+  sketch p on xy { o = rect(60 mm, 40 mm, corner: 10 mm) }
+  plate = extrude(p, 10 mm)
+  top_soft = fillet(edges(near: [30 mm, 0, 10 mm]), 2 mm)
+  low_soft = chamfer(edges(near: [30 mm, 0, 0]), 1 mm)
+}

@@ -1,0 +1,9 @@
+partdown 3
+part "Both rims rounded on a plate that a second one runs into" {
+  material "PETG"
+  sketch p on xy { o = rect(60 mm, 40 mm, corner: 7 mm) }
+  plate = extrude(p, 6 mm)
+  low = chamfer(edges(near: [-30 mm, 0, 0]), 1.5 mm)
+  high = chamfer(edges(near: [-30 mm, 0, 6 mm]), 1.5 mm)
+  copy = repeat(plate, count: 2, by: [48 mm, 0, 0])
+}

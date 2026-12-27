@@ -1,0 +1,9 @@
+partdown 3
+// expect: note
+part "Two edges that meet, rounded in two steps" {
+  material "PETG"
+  sketch p on xy { o = rect(40 mm, 30 mm) }
+  plate = extrude(p, 8 mm)
+  one = fillet(edges(plate.top, plate.right), 2 mm)
+  two = fillet(edges(plate.top, plate.back), 2 mm)
+}
