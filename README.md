@@ -6,7 +6,7 @@ You describe what you want, and Claude designs it in 3D Builds. This project tur
 
 | Designed with Claude | Changed by anyone on MakerWorld |
 | --- | --- |
-| ![A peg rail in Claude's 3D Builds](docs/images/claude-peg-rail.png) | ![The same peg rail on MakerWorld, now with five long round pegs](docs/images/makerworld-peg-rail-changed.png) |
+| ![A chat with Claude, and the peg rail beside it in 3D Builds](docs/images/claude-partdown.jpg) | ![The same peg rail on MakerWorld, now with five long round pegs](docs/images/makerworld-peg-rail-changed.png) |
 
 There are two ways to use it:
 
@@ -29,15 +29,15 @@ Ask Claude for a part in 3D Builds, and say what people should be able to change
 
 > Design a wall rail with pegs for coats, to 3D print. Let people choose how many pegs, how far apart, how long, how far they tip up, and whether they're round, six-sided or square. Screw holes should be optional.
 
-![Claude's answer beside the peg rail in 3D Builds](docs/images/claude-chat.png)
+![Claude's answer beside the peg rail in 3D Builds](docs/images/claude-chat.jpg)
 
 Each of those is a parameter. Change them in 3D Builds to see that they work: open **Parts** and click the part's name.
 
-![The peg rail's parameters in 3D Builds](docs/images/claude-parameters.png)
+![The peg rail's parameters in 3D Builds](docs/images/claude-parameters.jpg)
 
 **Try it** puts the part to work before you print anything.
 
-![A coat on the peg rail in 3D Builds, and a hand about to hang up a bag](docs/images/claude-try-it.jpg)
+![A coat hanging on the peg rail in Try it, beside the chat with Claude](docs/images/claude-try-it.jpg)
 
 ### 2. Ask Claude to convert it
 

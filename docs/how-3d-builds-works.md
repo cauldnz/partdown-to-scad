@@ -2,7 +2,7 @@
 
 3D Builds is part of Claude. You describe a real object, and Claude designs it as a 3D model that you can change, try out and print. Under the model is a short piece of text called Partdown, and that text is what this project turns into a customiser.
 
-![The peg rail in Claude's 3D Builds](images/claude-peg-rail.png)
+![The peg rail in Claude's 3D Builds](images/claude-chat.jpg)
 
 - [Start a design](#start-a-design)
 - [What you can do with it](#what-you-can-do-with-it)
@@ -30,11 +30,11 @@ Say what it's for, what it has to fit, and how you'll make it. A photo or a sket
 | **Build it** | The parts to make, the steps, and a 3MF for your printer |
 | **Share**, then **Export** | STL, 3MF or STEP |
 
-![The peg rail's parameters in 3D Builds](images/claude-parameters.png)
+![The peg rail's parameters in 3D Builds](images/claude-parameters.jpg)
 
 ## Underneath: Partdown
 
-Claude writes the part as a list of steps, and 3D Builds follows them to make the solid. Change a number and it follows them again. That is how a design can have parameters. In the picture above, the same steps are listed under them: Back, Back soft, Peg, Peg soft, Row.
+Claude writes the part as a list of steps, and 3D Builds follows them to make the solid. Change a number and it follows them again. That is how a design can have parameters. In the picture above, the parameters in Claude's text on the left are the same ones as in the panel on the right.
 
 This is [the peg rail](../examples/peg_rail.part.txt), step by step:
 
@@ -92,6 +92,8 @@ Ask in the chat:
 > Give me the Partdown for this part, without comments.
 
 Claude answers with one block of text. Its copy button takes all of it.
+
+![Claude's answer with the peg rail's Partdown and its copy button, beside the part in 3D Builds](images/claude-partdown.jpg)
 
 ## Where this project fits
 

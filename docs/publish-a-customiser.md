@@ -20,7 +20,7 @@ Claude does steps 1 to 3 and gives you a `.scad` file. Carry on from [step 4](#4
 
 ## 1. Design the part
 
-![The peg rail's parameters in 3D Builds](images/claude-parameters.png)
+![The peg rail's parameters in 3D Builds](images/claude-parameters.jpg)
 
 Every `param` with a range becomes something people can change. Everything else stays fixed.
 
