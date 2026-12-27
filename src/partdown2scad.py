@@ -64,7 +64,7 @@ def unit_name(p):
 
 
 def version_of(reader=here / "PartdownReader.scad"):
-    return re.search(r'^VERSION = "([^"]+)";', pathlib.Path(reader).read_text(), re.M)[1]
+    return re.search(r'^READER_VERSION = "([^"]+)";', pathlib.Path(reader).read_text(), re.M)[1]
 
 
 def convert(text, title=None, by=None, licence=None, hide_notes=False, reader=here / "PartdownReader.scad"):
@@ -90,7 +90,7 @@ def convert(text, title=None, by=None, licence=None, hide_notes=False, reader=he
         if body.count(old) != 1: sys.exit(f"The reader has changed: can't find `{old}` in it.")
         body = body.replace(old, new)
     # Whoever opens the customiser has sliders and no text, so the plate talks about those.
-    swap("""lines = concat(["PARTDOWN READER CAN'T DRAW THIS PART", "", "Send a screenshot of this plate to your AI:", ""], ASK_ERR, ["", str("Partdown Reader ", VERSION)]);""",
+    swap("""lines = concat(["PARTDOWN READER CAN'T DRAW THIS PART", "", "Send a screenshot of this plate to your AI:", ""], ASK_ERR, ["", str("Partdown Reader ", READER_VERSION)]);""",
          """lines = ["THESE SETTINGS DON'T WORK TOGETHER", "", "Go back to the ones it started with,", "then change one at a time."];""")
     if hide_notes: swap("if (len(WARN) > 0) warn_notes();", "")
     hidden = [mark.strip(), f'partdown = "{quoted}";', f"parameters = str({typed});" if sliders else 'parameters = "";', 'rims = "smooth"; rim_step = 0.2; circle_sides = 128;']

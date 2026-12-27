@@ -21,7 +21,7 @@ rim_step = 0.2; // [0.1:0.05:0.5]
 circle_sides = 128; // [48:16:256]
 
 /* [Hidden] */
-VERSION = "1.0.1";   // the same number as the top of CHANGELOG.md; see Releases in CONTRIBUTING.md
+READER_VERSION = "1.0.1";   // the same number as the top of CHANGELOG.md; see Releases in CONTRIBUTING.md
 THREAD_TURN = undef;   // where a full-length thread starts, in turns; any value is a good thread (only the tests set it)
 // what BOSL2's own shapes expect to find set (its std.scad sets these only when it is included, and we only 'use' it)
 $transform = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]]; $tags = undef; $tag = ""; $save_tag = undef; $tag_prefix = ""; $overlap = 0; $color = "default"; $save_color = undef; $anchor_override = undef; $attach_to = undef; $attach_anchor = [[0, 0, 0], [0, 0, 0], [0, 0, 1], 0]; $attach_alignment = undef; $parent_anchor = [0, 0, -1]; $parent_spin = 0; $parent_orient = [0, 0, 1]; $parent_size = undef; $parent_geom = undef; $parent_parts = undef; $attach_inside = false; $edge_angle = undef; $edge_length = undef; $tags_shown = "ALL"; $tags_hidden = []; $ghost_this = false; $ghost = false; $ghosting = false; $highlight_this = false; $highlight = false;
@@ -1300,7 +1300,7 @@ PNAME = is_undef(NAME) ? "this part" : str("\"", NAME, "\"");
 ASK_ERR = concat(wrap1(str("Rewrite ", PNAME, " so the Partdown Reader on MakerWorld can draw it. It could not read:"), 46), [for (e = ERR) each wrap1(str("- ", e), 46)], CAN);
 FIXABLE = len(FS[3]) > 0;   // only notes about the shape itself; the font and comment notes have nothing to rewrite
 ASK_WARN = concat(wrap1(str("Rewrite ", PNAME, " so the Partdown Reader on MakerWorld draws it exactly. It left these as they are:"), 60), [for (w = FS[3]) each wrap1(str("- ", w), 60)], ["Round the sketch corners instead (corner:, round),", "put the fillet where a flat end meets the sides,", "and put edges that meet in one fillet."]);
-echo(str("PARTDOWN READER ", VERSION));
+echo(str("PARTDOWN READER ", READER_VERSION));
 for (e = ERR) echo(str("PARTDOWN ERROR ", e));
 if (len(ERR) > 0) for (l = ASK_ERR) echo(str("PARTDOWN ASK ", l));
 if (len(ERR) == 0 && FIXABLE) for (l = ASK_WARN) echo(str("PARTDOWN ASK ", l));
@@ -1511,11 +1511,11 @@ function part_of(s, a, b) = b <= a ? "" : chr([for (i = [a : b - 1]) ord(s[i])])
 function lastsp(s, n, i) = i <= 0 ? n : s[i] == " " ? i : lastsp(s, n, i - 1);
 function wrap1(s, n) = len(s) <= n ? [s] : let(k = lastsp(s, n, n)) concat([part_of(s, 0, k)], wrap1(part_of(s, s[k] == " " ? k + 1 : k, len(s)), n));
 module error_plate() {
-  lines = concat(["PARTDOWN READER CAN'T DRAW THIS PART", "", "Send a screenshot of this plate to your AI:", ""], ASK_ERR, ["", str("Partdown Reader ", VERSION)]);
+  lines = concat(["PARTDOWN READER CAN'T DRAW THIS PART", "", "Send a screenshot of this plate to your AI:", ""], ASK_ERR, ["", str("Partdown Reader ", READER_VERSION)]);
   color("#f4f2ec") translate([-80, -len(lines) * 8 - 4, 0]) cube([160, len(lines) * 8 + 12, 1.2]);
   color("#c0392b") translate([-76, -6, 1.2]) note_lines(lines, 4.6);
 }
-module warn_notes() { lines = concat(["CHECK:"], [for (w = WARN) each wrap1(w, 60)], FIXABLE ? ["", "To fix it, send a screenshot of this to your AI:"] : [], FIXABLE ? ASK_WARN : [], ["", str("Partdown Reader ", VERSION)]); color("#c0392b") translate([-60, -70, 0]) note_lines(lines, 4); }
+module warn_notes() { lines = concat(["CHECK:"], [for (w = WARN) each wrap1(w, 60)], FIXABLE ? ["", "To fix it, send a screenshot of this to your AI:"] : [], FIXABLE ? ASK_WARN : [], ["", str("Partdown Reader ", READER_VERSION)]); color("#c0392b") translate([-60, -70, 0]) note_lines(lines, 4); }
 module mw_plate_1() { if (len(ERR) > 0) error_plate(); else part(); }
 module mw_assembly_view() { if (len(ERR) > 0) error_plate(); else { part(); if (len(WARN) > 0) warn_notes(); } }
 if (show == "part") mw_plate_1();

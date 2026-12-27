@@ -28,7 +28,7 @@ Every release has a number, such as 1.4.2.
 | The middle number | Something new can be drawn, or there's a new option |
 | The first number | A part, a parameter or a customiser that worked before needs a change |
 
-1. In a pull request, change `VERSION` in `src/PartdownReader.scad`, and rename `## Unreleased` in `CHANGELOG.md` to the number and the date.
+1. In a pull request, change `READER_VERSION` in `src/PartdownReader.scad`, and rename `## Unreleased` in `CHANGELOG.md` to the number and the date.
 2. Merge it. `release.yml` tags the commit and makes the GitHub release, with the changelog's words and the reader attached.
 3. The maintainer puts that same reader on MakerWorld, and the number and what's new at the end of the listing's description.
 
