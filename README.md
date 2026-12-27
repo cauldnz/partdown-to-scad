@@ -57,6 +57,14 @@ Counts, lengths and angles are sliders. Choices are dropdowns. Nobody sees any c
 
 ![The peg rail on MakerWorld, with sliders and dropdowns](docs/images/makerworld-peg-rail.png)
 
+A customiser can also have:
+
+- **Words that people type**, such as a name on a tag. Long ones shrink to fit.
+- **Several pieces**, such as a box and its lid, with a dropdown to pick one.
+- **More than one colour**, one for each part.
+
+![A two-colour sign on MakerWorld, with sliders for its length and height and a box to type the words](docs/images/makerworld-two-colour-sign.png)
+
 **[The full guide](docs/publish-a-customiser.md)** covers what makes a good parameter, checking the result, print settings and publishing.
 
 ## Print a part straight from Claude

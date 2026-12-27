@@ -21,7 +21,7 @@ rim_step = 0.2; // [0.1:0.05:0.5]
 circle_sides = 128; // [48:16:256]
 
 /* [Hidden] */
-READER_VERSION = "1.0.2";   // the same number as the top of CHANGELOG.md; see Releases in CONTRIBUTING.md
+READER_VERSION = "1.1.0";   // the same number as the top of CHANGELOG.md; see Releases in CONTRIBUTING.md
 THREAD_TURN = undef;   // where a full-length thread starts, in turns; any value is a good thread (only the tests set it)
 // what BOSL2's own shapes expect to find set (its std.scad sets these only when it is included, and we only 'use' it)
 $transform = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]]; $tags = undef; $tag = ""; $save_tag = undef; $tag_prefix = ""; $overlap = 0; $color = "default"; $save_color = undef; $anchor_override = undef; $attach_to = undef; $attach_anchor = [[0, 0, 0], [0, 0, 0], [0, 0, 1], 0]; $attach_alignment = undef; $parent_anchor = [0, 0, -1]; $parent_spin = 0; $parent_orient = [0, 0, 1]; $parent_size = undef; $parent_geom = undef; $parent_parts = undef; $attach_inside = false; $edge_angle = undef; $edge_length = undef; $tags_shown = "ALL"; $tags_hidden = []; $ghost_this = false; $ghost = false; $ghosting = false; $highlight_this = false; $highlight = false;
