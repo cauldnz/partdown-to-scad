@@ -673,12 +673,12 @@ function mkshell(name, a, recs) = let(w = nv(a, "wall"), on = na(a, "open"), n =
         X = is_undef(exn) ? [] : exn[0] != "l" ? undef : [for (x = exn[1]) x[0] == "l" && len(x[1]) == 2 ? (let(g = facefr(x[1][0], recs)) (is_undef(g) || abs(g[3] * ax) < 0.9999) ? undef : let(z = (g[0] - r[3][0]) * ax) abs(z - lo) < 0.01 && g[3] * ax < 0 ? [-1, ev(x[1][1])] : abs(z - hi) < 0.01 && g[3] * ax > 0 ? [1, ev(x[1][1])] : undef) : undef],
         sides = [for (i = [0 : 1 : len(F) - 1]) if (E[i] == 0) F[i]], strips = len(sides) == 0 ? [] : n > 1 ? undef : openstrips(r, sides, w), rim = len([for (q = recs) if (len(q[6]) > 0) 1]) > 0)
   len([for (i = [0 : 1 : n - 2]) if (abs(T[i][1] - T[i + 1][0]) > 0.01) 1]) > 0 || (n > 1 && rim) ? fail(name, "shell of a stack works only where each extrude stands flat on the one before, with no rounded edges yet")
-  : isin(undef, E) ? fail(name, "shell can leave open only the two ends and flat sides") : (is_undef(X) || isin(undef, X)) ? fail(name, "shell except: works only for the closed ends")
-  : is_undef(strips) ? fail(name, "shell can't leave that side open")
+  : n > 1 && !is_undef(na(a, "inside")) ? fail(name, "shell of a stack with inside:") : isin(undef, E) ? fail(name, "shell can leave open only the two ends and flat sides") : (is_undef(X) || isin(undef, X)) ? fail(name, "shell except: works only for the closed ends")
+  : is_undef(strips) || len([for (q = strips) if (isin(undef, q)) 1]) > 0 ? fail(name, "shell can't leave that side open, or its corners are rounded less than the wall is thick")
   : let(wall = function(e) let(k = [for (x = X) if (x[0] == e) x[1]]) len(k) > 0 ? k[0] : w, z0 = isin(-1, E) ? lo - EPS : lo + wall(-1), z1 = isin(1, E) ? hi + EPS : hi - wall(1),
         // a rounded edge at a closed end is followed on the inside
         rims = n > 1 ? [] : [for (m = r[6]) let(e = m[1] * (r[3][3] * ax)) if (!isin(e, E)) let(q = m[2] == 1 ? m[3] - w : m[3] - 0.5858 * w) if (q > 0.01) [e < 0 ? z0 : z1, m[1], m[2], q, 1]],
-        fr = r[3], soft = idn(na(a, "inside")) == "round", one = isin(-1, E) == isin(1, E) ? 0 : isin(1, E) ? -1 : 1)
+        fr = r[3], soft = idn(na(a, "inside")) == "round", one = n > 1 || isin(-1, E) == isin(1, E) ? 0 : isin(1, E) ? -1 : 1)
     (len(rims) > 0 && (len(strips) > 0 || len([for (x = X) if (abs(x[1] - w) > 1e-6) 1]) > 0)) ? fail(name, "shell except: or an open side beside a rounded edge")
     : len([for (q = recs) for (m = q[6]) if (isin(m[1] * (q[3][3] * ax), E)) 1]) > 0 ? fail(name, "shell with a rounded edge round an open end: round that edge after the shell")
     : z1 - z0 < 0.01 ? fail(name, "shell leaves no room inside")
@@ -689,7 +689,7 @@ function openstrips(r, sides, w) = let(L = loops_of(r)) is_undef(L) ? undef : le
     G = [for (P = L) let(n = len(P)) [for (i = [0 : n - 1]) let(f = segface(r, P[i], P[(i + 1) % n])) len([for (g = sides) if (f[2] * g[3] > 0.9999 && abs((fromsk(r[3], P[i], 0) - g[0]) * g[3]) < 0.01) 1]) > 0]],
     cross2 = function(p, d, q, e) p + d * (cross(q - p, e) / cross(d, e)))
   len([for (g = G) each [for (x = g) if (x) 1]]) < len(sides) ? undef : [for (k = [0 : len(L) - 1]) let(P = L[k], n = len(P), V = corners(P)) for (i = [0 : n - 1]) if (G[k][i]) let(a = P[i], b = P[(i + 1) % n], d = u2(b - a), out = [d[1], -d[0]],
-      side = function(p, h, sharp, t) !sharp ? [p - out * w, p + out] : let(e = u2(P[(h + 1) % n] - P[h]), o = [e[1], -e[0]], m = p + o * (G[k][h] && V[t][0] > 0 ? 1 : -w))
+      side = function(p, h, sharp, t) !sharp ? (min([for (U = L) for (j = [0 : len(U) - 1]) segdist(p - out * w, U[j], U[(j + 1) % len(U)])]) < w - 0.02 ? [undef] : [p - out * w, p + out]) : let(e = u2(P[(h + 1) % n] - P[h]), o = [e[1], -e[0]], m = p + o * (G[k][h] && V[t][0] > 0 ? 1 : -w))
           V[t][0] < 0 && !G[k][h] ? [cross2(m, e, p - out * w, d), cross2(m, e, p, d), p, p + out] : [cross2(m, e, p - out * w, d), cross2(m, e, p + out, d)],
       A = side(a, (i + n - 1) % n, V[i][2], i), B = side(b, (i + 1) % n, V[(i + 1) % n][2], (i + 1) % n)) concat(A, [for (j = [len(B) - 1 : -1 : 0]) B[j]])];
 // Split keeps one side of a plane: half 0 below it, 1 above it
