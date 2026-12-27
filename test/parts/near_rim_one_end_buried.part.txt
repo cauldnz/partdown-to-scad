@@ -1,0 +1,9 @@
+partdown 3
+part "A rounded edge on a free end, and one on an end that a second plate runs into" {
+  material "PETG"
+  sketch p on xy { o = rect(40 mm, 40 mm, corner: 5 mm) - circle(d: 9 mm, center: [6 mm, 2 mm]) }
+  plate = extrude(p, 6 mm)
+  sketch q on xy { o = rect(18 mm, 12 mm, center: [-20 mm, 0], corner: 3 mm) }
+  tab = extrude(q, 3 mm)
+  soft = chamfer(edges(near: [-20 mm, 4 mm, 6 mm]) + edges(near: [10.5 mm, 2 mm, 0]), 2 mm)
+}

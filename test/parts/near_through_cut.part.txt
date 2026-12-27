@@ -1,0 +1,9 @@
+partdown 3
+part "Through cut from below" {
+  material "PETG"
+  sketch p on xy { o = rect(60 mm, 40 mm, corner: 10 mm) }
+  plate = extrude(p, 10 mm)
+  sketch s on xy { o = rect(20 mm, 14 mm, corner: 4 mm) }
+  window = cut(s)
+  soft = fillet(edges(near: [10 mm, 0, 10 mm]), 1.5 mm)
+}

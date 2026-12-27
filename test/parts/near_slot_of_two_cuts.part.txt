@@ -1,0 +1,11 @@
+partdown 3
+part "Slot made of two cuts" {
+  material "PETG"
+  sketch p on xy { o = rect(60 mm, 40 mm, corner: 10 mm) }
+  plate = extrude(p, 10 mm)
+  sketch s on xy(10 mm) { o = rect(20 mm, 10 mm) }
+  mid = cut(s, depth: 4 mm)
+  sketch t on xy(10 mm) { o = circle(d: 10 mm, center: [10 mm, 0]) + circle(d: 10 mm, center: [-10 mm, 0]) }
+  ends = cut(t, depth: 4 mm)
+  soft = fillet(edges(near: [0, 5 mm, 10 mm]), 1 mm)
+}

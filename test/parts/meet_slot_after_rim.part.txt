@@ -1,0 +1,11 @@
+partdown 3
+// expect: note
+part "A rim, then the slot across it" {
+  material "PETG"
+  sketch p on xy { o = rect(40 mm, 30 mm) }
+  plate = extrude(p, 8 mm)
+  sketch s on xy(8 mm) { o = rect(4 mm, 90 mm) }
+  slot = cut(s, depth: 3 mm)
+  one = fillet(edges(plate.top, plate.sides), 1.5 mm)
+  two = fillet(edges(plate.top, slot.walls), 1.5 mm)
+}
