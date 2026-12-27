@@ -5,9 +5,9 @@ part "Box with a lid" {
   param depth: length = 50 mm in 30 mm..200 mm
   param height: length = 40 mm in 20 mm..150 mm
   param wall: length = 2.4 mm in 2 mm..4 mm
-  param lid: length = 12 mm in 8 mm..40 mm
+  param lid: length = 12 mm in 8 mm..30 mm
   param gap: length = 0.2 mm in 0.1 mm..0.4 mm
-  param half: count = 0 in 0..1
+  param half: count = 0 in 0..1 "0 for the box, 1 for the lid"
   sketch plan on xy { outline = rect(width, depth, corner: 8 mm) }
   body = extrude(plan, height)
   hollow = shell(wall: wall)
