@@ -1,9 +1,16 @@
 # Changelog
 
-## Unreleased
+## 1.0.1, 2026-12-27
 
 - Fixed: a `revolve`, or a `cut` round an axis, whose sketch lies to the left of the axis wasn't drawn, and gave no note. It is now drawn as 3D Builds does, part turns included (#32).
 - Fixed: a part turn with shapes on both sides of the axis turned both the same way. The sketch now turns as one, like a hinge (#34).
+- New: every release has a version number. It's in the reader, in every customiser the converter makes, and on the plates and notes, so a screenshot says which one drew it (#35).
+- New: how to keep a private test set beside the public one ([docs/testing.md](docs/testing.md#your-private-test-set)).
+
+## 1.0.0, 2026-12-27
+
+The first public release, on MakerWorld and here.
+
 - Changed: the 3D Builds screenshots show the whole Claude window, chat and all.
 - New: a page on how 3D Builds works, what Partdown is, and where Anthropic's own pages are ([docs/how-3d-builds-works.md](docs/how-3d-builds-works.md), #27).
 - New: a guide from a 3D Builds design to a MakerWorld customiser ([docs/publish-a-customiser.md](docs/publish-a-customiser.md)), and a skill that lets Claude do the conversion.

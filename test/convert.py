@@ -2,7 +2,7 @@
 """Tests the converter, src/partdown2scad.py: which sliders and dropdowns it makes, and that the customiser draws what the reader draws.
 
 python3 test/convert.py          needs test/setup.sh first, but no 3D Builds"""
-import sys, pathlib, tempfile, subprocess, os
+import re, sys, pathlib, tempfile, subprocess, os
 here = pathlib.Path(__file__).resolve().parent; repo = here.parent; sys.path.insert(0, str(repo / "src"))
 import partdown2scad as c
 
@@ -40,6 +40,10 @@ def expect(what, got, want):
 scad, sliders, fixed = c.convert(TEXT, title="Test", by="Me", licence="CC BY 4.0")
 expect("sliders and dropdowns", scad[scad.index("/* [Parameters] */"):scad.index("/* [Hidden] */")].strip().split("\n")[1:], WANT)
 expect("parameters that stay fixed", [p.name for p in fixed], ["fixed", "load"])
+expect("the version in the customiser", re.findall(r"Partdown Reader ([\d.]+) \(c\)", scad), [c.version_of()])
+said = subprocess.run(["node", str(here / "run.mjs"), str(repo / "examples/thumb_screw.part.txt"), os.path.join(tempfile.mkdtemp(), "o.stl")], capture_output=True, text=True); said = said.stdout + said.stderr
+expect("the version the reader says", re.findall(r"PARTDOWN READER ([^\s\"]+)", said), [c.version_of()])
+expect("the version at the top of the changelog", re.search(r"^## (\d+\.\d+\.\d+)", (repo / "CHANGELOG.md").read_text(), re.M)[1], c.version_of())
 one_line = c.convert(" ".join(l for l in TEXT.split("\n") if "//" not in l))[1]
 expect("text on one line", [p.name for p in one_line], ["width", "depth", "holes", "rod", "long", "shift", "fine", "shape", "half", "screw_holes", "few"])
 expect("a parameter changed in the text", 'param rod = 1.5 inch in 1/2..2 inch' in c.set_params(TEXT, {"rod": 1.5}), True)
