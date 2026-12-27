@@ -1,0 +1,13 @@
+partdown 3
+part "Tub" {
+  material "PETG"
+  color "#1f7f86"
+  param width = 60 mm in 40..120 mm "Width of the tub"
+  param depth = 40 mm in 20..100 mm "Height of the tub"
+  param wall = 3 mm in 1.6..5 mm "Wall"
+  sketch plan on xy { outline = circle(d: width) }
+  tub = extrude(plan, depth)
+  foot = fillet(edges(tub.bottom, tub.sides), 1.5 mm)
+  sketch inside_plan on tub.top { hole = circle(d: width - 2 * wall) }
+  inside = cut(inside_plan, depth: depth - wall)
+}

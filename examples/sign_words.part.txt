@@ -1,0 +1,11 @@
+partdown 3
+part "Words" {
+  material "PLA"
+  color "#f4efe2"
+  param length = 120 mm in 80..200 mm "Length of the sign"
+  param height = 40 mm in 30..80 mm "Height of the sign"
+  let letters = height * 0.4
+  // They stand on the plate, so they print on top of it in the second colour
+  sketch plan on xy(3 mm) { words = text("WORKSHOP", height: letters, font: bold, at: [0, -letters / 2], align: center) }
+  words = extrude(plan, 1 mm)
+}

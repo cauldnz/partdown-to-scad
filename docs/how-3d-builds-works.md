@@ -83,7 +83,7 @@ row = repeat(peg + peg_soft, count: pegs, by: [spacing, 0, 0])
 
 You don't need to write any of this. It helps to know it's there, because you can ask Claude for a change in the same terms: "make the tilt a parameter, from 0 to 25 degrees".
 
-A design can hold several parts that fit together, each with its own text. This project takes one part at a time.
+A design can hold several parts that fit together, each with its own text. The reader takes one part at a time, and the converter puts several into one customiser.
 
 ## Get the text out
 

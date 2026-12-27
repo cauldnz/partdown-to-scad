@@ -79,6 +79,21 @@ expect("a quote and a backslash in the words", letters('O"N\\') > 15, True)
 expect("a long name fits, on a short tag too", (letters(c.LONG) < 60.5, letters(c.LONG, length=50) < 30.5), (True, True))
 expect("no words", tagged(""), (80, 24, 3))
 
+# Several parts in one customiser
+part = lambda n: (repo / f"examples/{n}.part.txt").read_text()
+sign = c.convert_several([[part("sign_plate"), part("sign_words")]], words=[c.words_of("words=WORKSHOP:Your words:length - 16", part("sign_words"))])
+expect("two parts drawn together share their settings", [p.name for p in sign[1]], ["length", "height"])
+expect("the plate and its words", c.draws(sign[0], {"length": 90, "words": ("WORKSHOP", "SHED")}), ((90, 40, 4), ""))
+expect("each part in its own colour", [len(re.findall(re.escape(q), sign[0])) for q in ('color \\"#1f7f86\\"', 'color \\"#f4efe2\\"')], [1, 1])
+tub = c.convert_several([[part("tub")], [part("tub_lid")]])
+expect("the dropdown of pieces", "piece = 0; // [0:Tub, 1:Lid]" in tub[0], True)
+expect("the piece that was picked", [c.draws(tub[0], {"piece": i, "width": 80})[0] for i in (0, 1)], [(80, 80, 40), (80, 80, 8)])
+(tmp / "tub.scad").write_text(c.set_sliders(tub[0], {"piece": 1})); said = subprocess.run(["node", str(here / "run.mjs"), "-", str(tmp / "o.stl")], capture_output=True, text=True, env=dict(os.environ, PD_SCAD=str(tmp / "tub.scad")))
+expect("only that piece is worked out", re.findall(r"PARTDOWN READ (\w+)", said.stdout + said.stderr), ["Lid"])
+try: c.shared([part("tub"), part("tub_lid").replace("param width = 60", "param width = 70")]); clash = ""
+except SystemExit as e: clash = str(e)
+expect("a shared parameter with two values", clash.startswith("width is 60 mm in one part and 70 mm in Lid"), True)
+
 # #38: neither slider on its own lost the bore, but the two ends together did.
 # Use the old jaw limit to reproduce that failure, without changing the example.
 ring = (repo / "examples/pump_ring.part.txt").read_text()

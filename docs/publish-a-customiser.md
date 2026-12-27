@@ -54,7 +54,7 @@ Ask Claude for these while you design:
 - **Ranges that work.** A slider's ends should make a part you'd be happy to see printed. Wide ranges break where a wall gets too thin or two holes meet.
 - **Let one drive the rest.** With `let board = pegs * spacing`, the board grows when someone adds a peg.
 - **A slider for each fit.** A `gap` from 0.1 to 0.4 mm lets people tune a lid or a peg to their own printer.
-- **One part.** For a box and its lid, use one text with a dropdown that picks which to draw, like `piece` in [the box example](../examples/box_with_lid.part.txt).
+- **Self-contained parts.** Each part's text has to stand by itself, without using another part's file. A box and its lid can be two parts, with the parameters they share written the same in both. See [Several parts](#several-parts).
 - **Flat side down.** The customiser draws the part as you designed it, so design it the way up it prints.
 
 Parameters are numbers and choices. For lettering that people type themselves, put sample words in the part, such as `text("HELLO", ...)`, and open them up when you convert (step 2).
@@ -81,6 +81,29 @@ box.scad: 7 parameters to change: width, depth, height, wall, lid, gap, piece (d
 ```
 
 It also names any parameter that stays fixed. `box.scad` is the whole customiser in one file.
+
+### Several parts
+
+Give the converter more than one part and people get a dropdown to pick a piece. Only the piece they pick is worked out, so it stays quick. [The tub](../examples/tub.part.txt) and [its lid](../examples/tub_lid.part.txt):
+
+```
+python3 src/partdown2scad.py examples/tub.part.txt examples/tub_lid.part.txt tub.scad --title "Tub with a lid" --by "Your name" --licence "CC BY 4.0"
+```
+
+```
+tub.scad: 5 parameters to change: piece (dropdown), width, depth, wall, gap
+Pieces: Tub, Lid
+```
+
+Join parts with `+` to draw them together, where they are, each in its own `color`. That's how to do a sign in two filaments: [a plate](../examples/sign_plate.part.txt) and [the words on it](../examples/sign_words.part.txt).
+
+```
+python3 src/partdown2scad.py examples/sign_plate.part.txt+examples/sign_words.part.txt sign.scad --title "Workshop sign" --by "Your name" --licence "CC BY 4.0"
+```
+
+You can mix the two: `box.part.txt+badge.part.txt lid.part.txt box.scad` gives a dropdown with the box and its badge, or the lid.
+
+A parameter with the same name in several parts is one setting. It has to start at the same value in each, and its range is what they all allow. In 3D Builds, ask Claude for the parts of an assembly as separate Partdown texts, each with its own copy of the parameters it uses, and each lying the way it prints.
 
 ### Words that people type
 

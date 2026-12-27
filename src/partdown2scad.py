@@ -2,6 +2,7 @@
 """Turn a 3D Builds part into a MakerWorld customiser: a slider or a dropdown for each parameter, and nothing to paste.
 
 python3 src/partdown2scad.py bracket.part.txt bracket.scad --title "Shelf bracket" --by "Your name" --licence "CC BY 4.0" --check
+python3 src/partdown2scad.py plate.part.txt+words.part.txt stand.part.txt sign.scad      two parts in two colours, and a dropdown for the third
 
 The customiser is the reader with the part's text inside it and its parameters as sliders and dropdowns, so both draw with the same code.
 The whole route, from a design in 3D Builds to a MakerWorld listing, is in docs/publish-a-customiser.md."""
@@ -69,11 +70,14 @@ def version_of(reader=here / "PartdownReader.scad"):
 
 def setting(name, reader=here / "PartdownReader.scad"):
     """The name of a parameter's setting. The drawing code has names of its own, such as N and show, and those get a _ behind them."""
-    own = {"partdown", "parameters", "rims", "rim_step", "circle_sides", "show", "PI", "undef", "true", "false", "let", "for", "each", "if", "else", "module", "function", "use", "include", "assert", "echo"}
+    own = {"partdown", "parameters", "rims", "rim_step", "circle_sides", "show", "notes", "PI", "undef", "true", "false", "let", "for", "each", "if", "else", "module", "function", "use", "include", "assert", "echo"}
     return name + "_" if name in own or re.search(rf"^{name} = ", pathlib.Path(reader).read_text(), re.M) else name
 
 
 Words = collections.namedtuple("Words", "name words label widest")
+
+
+def quoted_words(words, text): return re.search(r'\btext\s*\(\s*(?:words\s*:\s*)?"' + re.escape(words) + '"', blank_comments(text))
 
 
 def words_of(option, text):
@@ -81,7 +85,7 @@ def words_of(option, text):
     The width is a number of mm, or a sum with the part's parameters in it."""
     m = re.fullmatch(r"(\w+)=([^:]+)(?::([^:]*))?(?::([^:]*?)(?:\s*mm)?\s*)?", option)
     if not m: sys.exit(f"Can't read --text {option!r}. Write it as name=WORDS:Help text, or name=WORDS:Help text:60 to keep the words within 60 mm.")
-    if not re.search(r'\btext\s*\(\s*(?:words\s*:\s*)?"' + re.escape(m[2]) + '"', blank_comments(text)): sys.exit(f'There is no text("{m[2]}", ...) in this part.')
+    if not quoted_words(m[2], text): sys.exit(f'There is no text("{m[2]}", ...) in this part.')
     widest = (m[4] or "0").strip(); known = {p.name for p in params_of(text) if p.high is not None}
     if not re.fullmatch(r"[\w\s.+\-*/()]+", widest) or not set(re.findall(r"[A-Za-z_]\w*", widest)) <= known: sys.exit(f"Can't work out the width {widest!r}. Use numbers and the names of parameters that have a range, such as 60 or length - 20.")
     return Words(m[1], m[2], (m[3] or "").strip(), widest)
@@ -90,36 +94,88 @@ def words_of(option, text):
 def quote(s): return '"' + s.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n") + '"'
 
 
-def convert(text, title=None, by=None, licence=None, hide_notes=False, reader=here / "PartdownReader.scad", words=()):
-    """Returns the customiser's code, the parameters that people can change, and the ones that stay fixed.
-    words: what words_of() makes, for lettering that people type themselves."""
-    text = text.replace("\r", ""); name = re.search(r'part\s+"([^"]+)"', text); every = params_of(text)
-    sliders = [p for p in every if p.high is not None]; fixed = [p for p in every if p.high is None]
-    credit = ". ".join(([f"(c) {by}"] if by else []) + ([f"Licence: {licence}"] if licence else []))
-    head = [f"// {title or (name[1] if name else 'Part')}"] + ([f"// {credit}"] if credit else []) + [
-        "// Designed in Claude's 3D Builds. The part's own text is near the end, and the code below draws it.",
-        f"// Drawing code: Partdown Reader {version_of(reader)} (c) 2026 Chris Auld (Cauldnz), CC BY 4.0, https://github.com/cauldnz/partdown-to-scad", "",
-        "use <BOSL2/std.scad>", "use <BOSL2/threading.scad>", "", "/* [Parameters] */"]
+def settings_of(sliders, words, reader):
+    """The lines that MakerWorld turns into sliders, dropdowns and text boxes."""
+    out = []
     for p in sliders:
         # MakerWorld shows the name, then this line, so a label that only repeats the name is left out
         u = unit_name(p); label = "" if p.label.lower() == p.name.replace("_", " ") else p.label
         help_text = f"{label} ({u})" if label and u else label or (f"in {u}" if u else "")
-        head += [f"// {help_text}"] * bool(help_text) + [f"{setting(p.name, reader)} = {g(p.value)}; // [" + (", ".join(f"{n}:{name[:1].upper() + name[1:]}" for n, name in sorted(p.choices.items())) if p.choices else f"{g(p.low)}:{g(step(p))}:{g(p.high)}") + "]"]
-    for w in words: head += [f"// {w.label}"] * bool(w.label) + [f"{setting(w.name, reader)} = {quote(w.words)};"]
-    typed = ', ", ", '.join(f'"{p.name} = ", {setting(p.name, reader)}, "{" " + p.unit if p.unit else ""}"' for p in sliders)
-    code = pathlib.Path(reader).read_text(); mark = "/* [Hidden] */\n"; body = code[code.index(mark) + len(mark):]
+        out += [f"// {help_text}"] * bool(help_text) + [f"{setting(p.name, reader)} = {g(p.value)}; // [" + (", ".join(f"{n}:{name[:1].upper() + name[1:]}" for n, name in sorted(p.choices.items())) if p.choices else f"{g(p.low)}:{g(step(p))}:{g(p.high)}") + "]"]
+    for w in words: out += [f"// {w.label}"] * bool(w.label) + [f"{setting(w.name, reader)} = {quote(w.words)};"]
+    return out
 
-    def swap(old, new):
-        nonlocal body
+
+def typed_in(sliders, reader):
+    """The settings as the reader's `parameters` text."""
+    return "str(" + ', ", ", '.join(f'"{p.name} = ", {setting(p.name, reader)}, "{" " + p.unit if p.unit else ""}"' for p in sliders) + ")" if sliders else '""'
+
+
+def retyped(words, reader):
+    return "[" + ", ".join(f"[{quote(w.words)}, {setting(w.name, reader)}, {re.sub(r'[A-Za-z_]\w*', lambda n: setting(n[0], reader), w.widest)}]" for w in words) + "]"
+
+
+def head_of(title, by, licence, reader):
+    credit = ". ".join(([f"(c) {by}"] if by else []) + ([f"Licence: {licence}"] if licence else []))
+    return [f"// {title}"] + ([f"// {credit}"] if credit else []) + [
+        "// Designed in Claude's 3D Builds. The part's own text is near the end, and the code below draws it.",
+        f"// Drawing code: Partdown Reader {version_of(reader)} (c) 2026 Chris Auld (Cauldnz), CC BY 4.0, https://github.com/cauldnz/partdown-to-scad", "",
+        "use <BOSL2/std.scad>", "use <BOSL2/threading.scad>", "", "/* [Parameters] */"]
+
+
+def body_of(reader, *swaps):
+    """The reader's own code after its settings, with these changes."""
+    code = pathlib.Path(reader).read_text(); mark = "/* [Hidden] */\n"; body = code[code.index(mark) + len(mark):]
+    # Whoever opens the customiser has sliders and no text, so the plate talks about those.
+    for old, new in [("""lines = concat(["PARTDOWN READER CAN'T DRAW THIS PART", "", "Send a screenshot of this plate to your AI:", ""], ASK_ERR, ["", str("Partdown Reader ", READER_VERSION)]);""",
+                      """lines = concat(["THESE SETTINGS DON'T WORK TOGETHER", ""], [for (e = NUMERR) each wrap1(e, 46)], len(NUMERR) > 0 ? [""] : [], ["Go back to the ones it started with,", "then change one at a time."]);"""), *swaps]:
         if body.count(old) != 1: sys.exit(f"The reader has changed: can't find `{old}` in it.")
         body = body.replace(old, new)
-    # Whoever opens the customiser has sliders and no text, so the plate talks about those.
-    swap("""lines = concat(["PARTDOWN READER CAN'T DRAW THIS PART", "", "Send a screenshot of this plate to your AI:", ""], ASK_ERR, ["", str("Partdown Reader ", READER_VERSION)]);""",
-         """lines = concat(["THESE SETTINGS DON'T WORK TOGETHER", ""], [for (e = NUMERR) each wrap1(e, 46)], len(NUMERR) > 0 ? [""] : [], ["Go back to the ones it started with,", "then change one at a time."]);""")
-    if hide_notes: swap("if (len(WARN) > 0) warn_notes();", "")
-    if words: swap("typed = [];", "typed = [" + ", ".join(f"[{quote(w.words)}, {setting(w.name, reader)}, {re.sub(r'[A-Za-z_]\w*', lambda n: setting(n[0], reader), w.widest)}]" for w in words) + "];")
-    hidden = [mark.strip(), f"partdown = {quote(text)};", f"parameters = str({typed});" if sliders else 'parameters = "";', 'rims = "smooth"; rim_step = 0.2; circle_sides = 128;']
-    return "\n".join(head) + "\n\n" + "\n".join(hidden) + "\n" + body, sliders, fixed
+    return body
+
+
+def name_of(text): m = re.search(r'part\s+"([^"]+)"', text); return m[1] if m else "Part"
+
+
+def convert(text, title=None, by=None, licence=None, hide_notes=False, reader=here / "PartdownReader.scad", words=()):
+    """Returns the customiser's code, the parameters that people can change, and the ones that stay fixed.
+    words: what words_of() makes, for lettering that people type themselves."""
+    text = text.replace("\r", ""); every = params_of(text); sliders = [p for p in every if p.high is not None]
+    body = body_of(reader, *([("if (len(WARN) > 0) warn_notes();", "")] if hide_notes else []), *([("typed = [];", f"typed = {retyped(words, reader)};")] if words else []))
+    hidden = ["/* [Hidden] */", f"partdown = {quote(text)};", f"parameters = {typed_in(sliders, reader)};", 'rims = "smooth"; rim_step = 0.2; circle_sides = 128;']
+    return "\n".join(head_of(title or name_of(text), by, licence, reader) + settings_of(sliders, words, reader)) + "\n\n" + "\n".join(hidden) + "\n" + body, sliders, [p for p in every if p.high is None]
+
+
+def shared(texts):
+    """The parameters of several parts. One name is one setting, so it must start at the same value everywhere. Its range is what they all allow."""
+    out = {}
+    for text in texts:
+        for p in params_of(text):
+            q = out.get(p.name)
+            if q is None: out[p.name] = p; continue
+            if (q.value, q.unit) != (p.value, p.unit): sys.exit(f"{p.name} is {g(q.value)} {q.unit} in one part and {g(p.value)} {p.unit} in {name_of(text)}. A parameter that two parts share has to be the same in both.")
+            low, high = (max(q.low, p.low), min(q.high, p.high)) if None not in (p.high, q.high) else (None, None)
+            out[p.name] = q._replace(low=low, high=high, label=q.label or p.label, choices=q.choices if q.choices == p.choices else None)
+    return list(out.values())
+
+
+def convert_several(groups, title=None, by=None, licence=None, hide_notes=False, reader=here / "PartdownReader.scad", words=()):
+    """Several parts in one customiser, each in its own colour. groups: [[text, text], [text]]: the parts in a group are drawn together, in place.
+    With more than one group, a dropdown picks which to draw, and only that one is worked out."""
+    groups = [[t.replace("\r", "") for t in group] for group in groups]; texts = [t for group in groups for t in group]; every = shared(texts)
+    sliders = [p for p in every if p.high is not None]; fixed = [p for p in every if p.high is None]; which = "piece" if "piece" not in [p.name for p in every] + [w.name for w in words] else "which_piece"
+    names = [re.sub(r"[\[\],:]", " ", name_of(group[0])).strip() for group in groups]
+    if len(groups) > 1: sliders = [Param(which, "count", 0, "", 0, len(groups) - 1, "Which piece to print", dict(enumerate(names)))] + sliders
+    body = body_of(reader, ('show = "";', ""), ("typed = [];", "")); body = body[:body.index("module mw_plate_1()")]
+    top = re.search(r"^\$transform = .*$", body, re.M)[0]   # what BOSL2 looks for has to be set for the whole file
+    draw = []
+    for i, group in enumerate(groups):
+        calls = [f"one_part({quote(t)}, {typed_in([p for p in sliders if p.name in {q.name for q in params_of(t)}], reader)}, {retyped([w for w in words if quoted_words(w.words, t)], reader)}, notes);" for t in group]
+        draw += [(f"  if ({which} == {i}) {{" if len(groups) > 1 else "  {")] + ["    " + c for c in calls] + ["  }"]
+    tail = ["  if (len(ERR) > 0) error_plate();", "  else { part(); " + ("" if hide_notes else "if (notes && len(WARN) > 0) warn_notes(); ") + "}", "}",
+            "module pieces(notes) {", *draw, "}", "module mw_plate_1() pieces(false);", "module mw_assembly_view() pieces(true);", 'if (show == "part") mw_plate_1();', 'else if (show == "view") mw_assembly_view();', ""]
+    return "\n".join(head_of(title or name_of(texts[0]), by, licence, reader) + settings_of(sliders, words, reader)) + "\n\n" + "\n".join(
+        ["/* [Hidden] */", 'show = "";', top, 'module one_part(partdown, parameters, typed, notes, rims = "smooth", rim_step = 0.2, circle_sides = 128) {']) + "\n" + body + "\n".join(tail), sliders, fixed
 
 
 def set_params(text, values):
@@ -221,22 +277,49 @@ def check(text, scad, sliders, words=()):
     return not (count["bad"] or narrow or count["CLASH"])
 
 
+def draws(scad, values):
+    """Draws a customiser with these settings: (the size of what it drew or None, what went wrong)."""
+    tmp = pathlib.Path(tempfile.mkdtemp()); (tmp / "c.scad").write_text(set_sliders(scad, values)); out = tmp / "o.stl"
+    r = subprocess.run(["node", str(repo / "test/run.mjs"), "-", str(out)], capture_output=True, text=True, env=dict(os.environ, PD_SCAD=str(tmp / "c.scad"))); said = r.stdout + r.stderr
+    plate = re.findall(r'PARTDOWN ERROR ([^"\n]*)', said)
+    if plate or render_problem(said) or r.returncode or not out.exists(): return None, "error plate: " + plate[0] if plate else render_problem(said) or said[-200:]
+    return box(out), ""
+
+
+def check_several(groups, scad, sliders, words=()):
+    """Checks each part by itself, then draws every piece as it starts and with its sliders at both ends."""
+    good = True
+    for text in dict.fromkeys(t for group in groups for t in group):
+        print(f"{name_of(text)}:", flush=True); own = [w for w in words if quoted_words(w.words, text)]; one, one_sliders, _ = convert(text, words=own)
+        good &= check(text, one, one_sliders, own)
+    print("All together:", flush=True); piece = [p for p in sliders if p.name in ("piece", "which_piece") and len(groups) > 1][:1]; rest = [p for p in sliders if p not in piece]
+    for i, group in enumerate(groups):
+        for label, values in [("as it starts", {})] + ([(f"every slider at its {end}", {p.name: getattr(p, end[:-3]) for p in rest}) for end in ("lowest", "highest")] if rest else []):
+            size, why = draws(scad, {**values, **({piece[0].name: i} if piece else {})}); good &= size is not None
+            print(f"  {'ok  ' if size else 'BAD '}  {' and '.join(name_of(t) for t in group)}, {label}: " + ("{} x {} x {} mm".format(*size) if size else why), flush=True)
+    return good
+
+
 def main():
-    p = argparse.ArgumentParser(description="Turn a 3D Builds part into a MakerWorld customiser with a slider or a dropdown for each parameter.", epilog="The whole route is in docs/publish-a-customiser.md.")
-    p.add_argument("part", type=pathlib.Path, help="the part's text, a .part.txt file"); p.add_argument("out", type=pathlib.Path, help="the customiser to write, a .scad file")
+    p = argparse.ArgumentParser(description="Turn a 3D Builds part into a MakerWorld customiser with a slider or a dropdown for each parameter. Give several parts for a dropdown that picks one, and join parts with + to draw them together, each in its own colour: plate.part.txt+words.part.txt",
+                                epilog="The whole route is in docs/publish-a-customiser.md.")
+    p.add_argument("parts", nargs="+", metavar="part", help="the part's text, a .part.txt file, or several"); p.add_argument("out", type=pathlib.Path, help="the customiser to write, a .scad file")
     p.add_argument("--title", help="first line of the file (default: the part's name)"); p.add_argument("--by", help="your name, for the credit line"); p.add_argument("--licence", "--license", help='your licence, such as "CC BY 4.0"')
     p.add_argument("--text", action="append", default=[], metavar="NAME=WORDS:HELP[:WIDEST]", help="let people type their own words in place of WORDS, at most WIDEST mm wide; can be given more than once")
     p.add_argument("--check", action="store_true", help="draw it at both ends of every slider and pairs of ends together"); p.add_argument("--hide-notes", action="store_true", help="don't show a CHECK note beside the part, once you're happy with how it is drawn")
     p.add_argument("--reader", type=pathlib.Path, default=here / "PartdownReader.scad", help=argparse.SUPPRESS)
-    a = p.parse_args(); text = a.part.read_text(); words = [words_of(w, text) for w in a.text]
-    clash = [w.name for w in words if w.name in [q.name for q in params_of(text)] + [o.name for o in words if o is not w]]
+    a = p.parse_args(); groups = [[pathlib.Path(f).read_text() for f in ([g] if pathlib.Path(g).exists() else g.split("+"))] for g in a.parts]; texts = [t for group in groups for t in group]; several = len(texts) > 1
+    everything = "\n".join(texts); words = [words_of(w, everything) for w in a.text]
+    clash = [w.name for w in words if w.name in [q.name for q in params_of(everything)] + [o.name for o in words if o is not w]]
     if clash: sys.exit(f"Two settings would be called {clash[0]}. Give the words another name.")
-    scad, sliders, fixed = convert(text, a.title, a.by, a.licence, a.hide_notes, a.reader, words); a.out.write_text(scad)
+    options = (a.title, a.by, a.licence, a.hide_notes, a.reader, words)
+    scad, sliders, fixed = convert_several(groups, *options) if several else convert(texts[0], *options); a.out.write_text(scad)
     print(f"{a.out}: {len(sliders)} parameter{'' if len(sliders) == 1 else 's'} to change" + (": " + ", ".join(s.name + (" (dropdown)" if s.choices else "") for s in sliders) if sliders else ""))
+    if several: print("Pieces: " + ", ".join(" + ".join(name_of(t) for t in group) for group in groups))
     if words: print("Words to type: " + ", ".join(w.name for w in words))
     if fixed: print("Fixed, because it has no range: " + ", ".join(s.name for s in fixed))
     if not (a.by and a.licence): print('Add --by "Your name" and --licence "..." before you publish.')
-    if a.check: sys.exit(not check(text, scad, sliders, words))
+    if a.check: sys.exit(not (check_several(groups, scad, sliders, words) if several else check(texts[0], scad, sliders, words)))
 
 
 if __name__ == "__main__": main()

@@ -1,0 +1,15 @@
+partdown 3
+part "Lid" {
+  material "PETG"
+  color "#e0a83e"
+  param width = 60 mm in 40..120 mm "Width of the tub"
+  param wall = 3 mm in 1.6..5 mm "Wall"
+  param gap = 0.25 mm in 0.1..0.6 mm "Gap between the lid and the tub"
+  // Top down, the way it prints
+  let plug = width - 2 * wall - 2 * gap
+  sketch plan on xy { outline = circle(d: width) }
+  lid = extrude(plan, 3 mm)
+  rim = fillet(edges(lid.bottom, lid.sides), 1.5 mm)
+  sketch plug_plan on lid.top { ring = circle(d: plug) - circle(d: plug - 4 mm) }
+  ring = extrude(plug_plan, 5 mm)
+}

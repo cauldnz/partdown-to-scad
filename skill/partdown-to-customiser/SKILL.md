@@ -17,7 +17,7 @@ git clone --depth 1 https://github.com/cauldnz/partdown-to-scad && cd partdown-t
 
 ## 2. Get the part ready
 
-Work on a copy of the part's text, `NAME.part.txt`, with one part in it: no assembly, no `import`, no use of another file. Read `docs/supported.md` and replace what the reader can't draw.
+Work on a copy of the part's text, `NAME.part.txt`, with one part in it: no assembly, no `import`, no use of another file. For a design with several parts, make one such text for each. Read `docs/supported.md` and replace what the reader can't draw.
 
 Then look at each `param` as a stranger would:
 
@@ -26,7 +26,8 @@ Then look at each `param` as a stranger would:
 - **Ranges:** both ends must build and be worth printing.
 - **Choices:** a `count` whose label names every number, `"Shape of the pegs: 0 round, 1 six-sided, 2 square"`, becomes a dropdown with those names. The design picks from a list, `[48, 6, 4][shape]`. `examples/peg_rail.part.txt` has a count, an angle, a choice and a yes or no.
 - **Links:** let one `param` drive the rest through `let`.
-- **More than one piece:** a choice that picks the piece, `param piece: count = 0 in 0..1 "Which piece: 0 box, 1 lid"`, and lists indexed by it. `examples/box_with_lid.part.txt` shows how.
+- **More than one piece:** one text for each piece, all given to the converter in step 3: `box.part.txt lid.part.txt NAME.scad` makes a `piece` dropdown. Write shared parameters the same in each text: same name, value, unit and label.
+- **More than one colour:** one text for each colour, each with its own `color`, joined with `+`: `plate.part.txt+words.part.txt NAME.scad`. They are drawn where they are, so model the words standing on the plate. `examples/sign_plate.part.txt` and `examples/sign_words.part.txt` show how.
 - **Words that people type:** put sample words in the part with a `font:`, then add `--text "words=HELLO:Your words:length - 20"` in step 3: the setting's name, the words it replaces, the help text, and how wide they may be (mm, or a sum with the parameters). `examples/name_tag.part.txt` shows how.
 - **Way up:** the part is drawn as written. Turn it so that it prints flat side down.
 

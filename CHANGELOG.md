@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- New: several parts in one customiser. A dropdown picks the piece, and parts joined with `+` are drawn together, each in its own colour (#44). `examples/tub.part.txt` with its lid, and `examples/sign_plate.part.txt` with its words, show it.
 - New: `--text` lets people type their own words into a customiser. Long words shrink to fit a width you give, and an empty box leaves them out (#43). `examples/name_tag.part.txt` shows it.
 
 ## 1.0.2, 2026-12-27

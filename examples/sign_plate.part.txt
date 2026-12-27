@@ -1,0 +1,10 @@
+partdown 3
+part "Sign" {
+  material "PLA"
+  color "#1f7f86"
+  param length = 120 mm in 80..200 mm "Length of the sign"
+  param height = 40 mm in 30..80 mm "Height of the sign"
+  sketch plan on xy { outline = rect(length, height, corner: 8 mm) }
+  plate = extrude(plan, 3 mm)
+  rim = fillet(edges(plate.top, plate.sides), 1 mm)
+}
