@@ -24,6 +24,7 @@ It reads Partdown 2 and 3, one part at a time.
 | `mirror`, `repeat`, `spin` of features | yes. As in 3D Builds, a copy is rounded only if you copy its fillet too: `repeat(boss + soft, ...)` |
 | `fillet` and `chamfer` where a flat end meets the sides of an extrude, a cut or a hole; single straight edges; `vertical` | yes, as true slopes (a round is six flats) |
 | `fillet` and `chamfer` on an edge picked by `near:` a point, on the outline of a flat end or where a slot crosses a flat face | yes, only the stretch that the point lies on |
+| A rounded foot that reaches an edge that is already rounded | stops at that edge, with a note |
 | Rounding where two curved shapes meet, or a picked stretch that runs into another outline or a showing corner | left sharp, with a note |
 | `offset`, `move`, `delete` of faces, `sculpt`, `import`, `fill`, `lip`, `split`, `flange`, `skin`, lattices, cuts that `wrap` | error plate |
 | Assemblies, and parts that use another file | error plate |
