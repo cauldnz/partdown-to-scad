@@ -1,0 +1,121 @@
+# From a 3D Builds design to a MakerWorld customiser
+
+You design a part with Claude in 3D Builds. This turns it into a customiser that anyone can open on MakerWorld, change with sliders and print. You don't write any OpenSCAD.
+
+![A box designed in 3D Builds, open in MakerWorld's Parametric Model Maker with a slider for each size](images/box-customiser.png)
+
+1. [Design the part so it has good sliders](#1-design-the-part)
+2. [Convert it](#2-convert-it)
+3. [Check both ends of every slider](#3-check-it)
+4. [Try it on MakerWorld](#4-try-it-on-makerworld)
+5. [Publish it](#5-publish-it)
+
+## The quick way: ask Claude
+
+In the chat where you designed the part, say:
+
+> Turn this part into a MakerWorld customiser with github.com/cauldnz/partdown-to-scad. Follow skill/partdown-to-customiser/SKILL.md in that repo. My name is ..., and the licence is CC BY 4.0.
+
+Claude does steps 1 to 3 and gives you a `.scad` file. Carry on from [step 4](#4-try-it-on-makerworld). The rest of this page is the same route by hand, and explains what makes a good customiser.
+
+## 1. Design the part
+
+Every `param` with a range becomes a slider. Everything else stays fixed.
+
+```
+param width: length = 70 mm in 30 mm..200 mm "Outside width"
+```
+
+| In the design | On MakerWorld |
+| --- | --- |
+| `width` | The slider's name, in bold. Pick a word a stranger understands |
+| `70 mm` | Where the slider starts |
+| `30 mm..200 mm` | Both ends of the slider |
+| `"Outside width"` | The help text beside the name |
+| A `param` with no range | No slider. Use it for sizes people shouldn't change |
+
+Ask Claude for these while you design:
+
+- **Few sliders.** Five or six that people care about. Take the range off the rest.
+- **Ranges that work.** A slider's ends should make a part you'd be happy to see printed. Wide ranges break where a wall gets too thin or two holes meet.
+- **Sizes that follow each other.** Write `let hole_gap = width / 4`, not a second number, so one slider moves everything that depends on it.
+- **A slider for each fit.** A `gap` from 0.1 to 0.4 mm lets people tune a lid or a peg to their own printer.
+- **One part.** For a box and its lid, use one text with a slider that picks which to draw, like `half` in [the example](../examples/box_with_lid.part.txt): `param half: count = 0 in 0..1 "0 for the box, 1 for the lid"`. Pick values with a list: `height: [3 mm, 0 mm][half]`.
+- **Flat side down.** The customiser draws the part as you designed it, so design it the way up it prints.
+
+Sliders are numbers. Lettering is part of the design, so for a sign that people put their own name on, use a customiser made for text.
+
+What the part may contain is in [supported.md](supported.md). Give Claude that page at the start and it stays inside it.
+
+## 2. Convert it
+
+You need Python 3.10 or later and this repo:
+
+```
+git clone https://github.com/cauldnz/partdown-to-scad
+cd partdown-to-scad
+```
+
+Ask Claude for the part's Partdown text as a file, for example `box.part.txt`. Then:
+
+```
+python3 src/partdown2scad.py box.part.txt box.scad --title "Box with a lid" --by "Your name" --licence "CC BY 4.0"
+```
+
+```
+box.scad: 7 sliders: width, depth, height, wall, lid, gap, half
+```
+
+It also names any size that got no slider. `box.scad` is the whole customiser in one file.
+
+## 3. Check it
+
+Once, to fetch OpenSCAD, BOSL2 and the fonts (needs [Node](https://nodejs.org) 22):
+
+```
+test/setup.sh
+```
+
+Then add `--check`:
+
+```
+python3 src/partdown2scad.py box.part.txt box.scad --by "Your name" --licence "CC BY 4.0" --check
+```
+
+It draws the part as designed, at both ends of each slider, and with every slider at its lowest and at its highest. Each line gives the size of what it drew:
+
+```
+  ok    the sizes it starts with: 70.0 x 50.0 x 31.0 mm
+  ok    width = 30: 30.0 x 50.0 x 31.0 mm
+  ok    width = 200: 200.0 x 50.0 x 31.0 mm
+```
+
+| You see | Do this |
+| --- | --- |
+| `BAD ... error plate: grip: can't draw ...` | Tell Claude the words after `error plate`. [supported.md](supported.md) says what to write instead |
+| `note: ... rounded edge left sharp` | Ask Claude to round that edge another way. If you're happy with it sharp, add `--hide-notes` |
+| A size that looks wrong | Narrow that slider's range |
+| `NARROW THE RANGE` | 3D Builds can't build that size. Bring that end in |
+
+Move each slider to both ends in 3D Builds too, and look at the part. To have `--check` compare every size with 3D Builds for you, set `PD_KERNEL` as in [testing.md](testing.md).
+
+## 4. Try it on MakerWorld
+
+This is private. Nothing is published.
+
+1. Open [Parametric Model Maker](https://makerworld.com/en/makerlab/parametricModelMaker) and sign in.
+2. **Creator Portal**, then **Open SCAD File**, and pick your `.scad`.
+3. Change a few sliders, press **Generate**, and look at the part each time.
+
+## 5. Publish it
+
+1. **Print it first.** MakerWorld asks for three photos of a real print, and a print shows whether the fits are right.
+2. **Upload** the `.scad` under **Source Files**. It says **Passed** when MakerWorld has drawn it.
+3. **Set how it prints.** A customised part uses the customiser's own print settings, not your print profile's. Open the customiser from the icon on the `.scad` file, press the gear beside **Assemble View**, set walls, infill and supports, then **Upload**. Do this again each time you replace the `.scad`.
+4. **Add a print profile** with a few ready-made sizes, for people who just want to press print.
+5. **Pick your licence.** The part is yours. The drawing code in the file is CC BY 4.0, so leave its credit line where it is.
+6. **Say what each slider is for** in the description, and which filament to use. Customised parts start out as PLA.
+
+## Changing it later
+
+Change the design in 3D Builds, convert it again, check it, and replace the `.scad` on your listing. Keep the names of the sliders the same, so people's notes about their sizes still make sense.

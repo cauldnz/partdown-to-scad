@@ -2,21 +2,32 @@
 
 Design a part with Claude, then publish it as a MakerWorld customiser with a slider for every size.
 
-Partdown is the text language that Claude's 3D Builds writes its parts in. This project reads that text and draws the part in OpenSCAD, so it runs in MakerWorld's Parametric Model Maker. There are two ways to use it.
+Partdown is the text language that Claude's 3D Builds writes its parts in. This project reads that text and draws the part in OpenSCAD, so it runs in MakerWorld's Parametric Model Maker. There are two ways to use it:
+
+1. [Turn a part into a customiser](#1-turn-a-part-into-a-customiser) with sliders, and publish it.
+2. [Paste a part and print it](#2-paste-a-part-and-print-it), from your phone if you like.
 
 ## 1. Turn a part into a customiser
 
+![A box designed in 3D Builds, open in MakerWorld's Parametric Model Maker with a slider for each size](docs/images/box-customiser.png)
+
+In the chat where you designed the part, ask Claude:
+
+> Turn this part into a MakerWorld customiser with github.com/cauldnz/partdown-to-scad. Follow skill/partdown-to-customiser/SKILL.md in that repo.
+
+Or run it yourself:
+
 ```
-python3 src/partdown2scad.py examples/pump_ring.part.txt pump_ring.scad --title "Pump sizing ring" --by "Your name" --licence "CC BY 4.0"
+python3 src/partdown2scad.py examples/box_with_lid.part.txt box.scad --title "Box with a lid" --by "Your name" --licence "CC BY 4.0" --check
 ```
 
-You get one `.scad` file with a slider for each `param` that has a range. Upload it to MakerWorld as a parametric model. People who open it see your sizes and nothing else: there is no text to paste.
+You get one `.scad` file with a slider for each `param` that has a range. Upload it to MakerWorld as a parametric model. People who open it see your sizes and nothing else: there is no text to paste. `--check` draws both ends of every slider first, so you know they all work.
 
-Add `--check` to compare both ends of every slider with 3D Builds before you publish. That needs the 3D Builds kernel ([docs/testing.md](docs/testing.md)).
+**[The full guide](docs/publish-a-customiser.md)** goes from designing a part with good sliders to publishing it.
 
 ## 2. Paste a part and print it
 
-`src/PartdownReader.scad` is a customiser with a text box. Paste a part from Claude, press Generate, and print it, from a phone if you like. A second box changes sizes without editing the text: `width = 60 mm, thick = 4 mm`.
+`src/PartdownReader.scad` is a customiser with a text box. Paste a part from Claude, press Generate, and print it. A second box changes sizes without editing the text: `width = 60 mm, thick = 4 mm`.
 
 If the reader meets something it can't draw, it draws a plate that names it. If it leaves an edge sharp, it says so in a note beside the part. Send Claude a screenshot of either one and it rewrites the part. Found a part that comes out wrong? [Open an issue](../../issues/new/choose).
 
@@ -28,11 +39,14 @@ On 387 test parts, 364 (94%) match 3D Builds and the other 23 get a plate or a n
 
 ## Asking Claude for parts that work
 
-`skill/partdown-reader/SKILL.md` tells Claude what this reader supports, and how to rewrite a part when it gets a plate or a note.
+Two skills tell Claude how to use this project. Add either one to Claude, or point Claude at the file.
+
+- `skill/partdown-to-customiser/SKILL.md`: turn a part into a customiser with sliders.
+- `skill/partdown-reader/SKILL.md`: write a part that the reader can draw, and fix one that gets a plate or a note.
 
 ## Running it yourself
 
-You need OpenSCAD 2026 or a recent nightly build, started with `--enable=roof`, and [BOSL2](https://github.com/BelfrySCAD/BOSL2) 2.0.716. MakerWorld already has both.
+The converter needs Python 3.10 or later. To open its files on your own computer you need OpenSCAD 2026 or a recent nightly build, started with `--enable=roof`, and [BOSL2](https://github.com/BelfrySCAD/BOSL2) 2.0.716. MakerWorld already has both.
 
 ## Licence and credits
 
