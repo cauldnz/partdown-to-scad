@@ -1,0 +1,13 @@
+partdown 3
+part "Rim offset outline" {
+  material "PETG"
+  // An outline softened with offset(), out and back in, then rounded top and bottom
+  sketch plan on xy {
+    bar = rect(40 mm, 10 mm)
+    post = rect(10 mm, 30 mm, center: [0 mm, 15 mm])
+    filled = offset(offset(bar + post, 3 mm), -3 mm)
+    outline = offset(offset(filled, -2 mm), 2 mm)
+  }
+  body = extrude(plan, 8 mm)
+  soft = fillet(edges(body.top + body.bottom, body.sides), 1.5 mm)
+}

@@ -1,0 +1,15 @@
+partdown 3
+part "Round near tangent" {
+  material "PETG"
+  // Round ends on an open ring: where the circles touch, their flats leave a tiny step that is no corner
+  sketch plan on xy {
+    ring = circle(r: 14 mm) - circle(r: 11 mm)
+    opening = polygon([[0 mm, 0 mm], [30 mm, 40 mm], [30 mm, -40 mm]])
+    upper = circle(r: 1.5 mm, center: [7.5 mm, 10 mm])
+    lower = circle(r: 1.5 mm, center: [7.5 mm, -10 mm])
+    stem = rect(20 mm, 8 mm, center: [-20 mm, 0 mm])
+    outline = round(ring - opening + upper + lower + stem, 1.2 mm)
+  }
+  body = extrude(plan, 10 mm)
+  soft = fillet(edges(body.top + body.bottom, body.sides), 1 mm)
+}
