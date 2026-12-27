@@ -34,7 +34,7 @@ Say what it's for, what it has to fit, and how you'll make it. A photo or a sket
 
 ## Underneath: Partdown
 
-Claude writes the part as a list of steps, and 3D Builds follows them to make the solid. Change a number and it follows them again. That is how a design can have parameters.
+Claude writes the part as a list of steps, and 3D Builds follows them to make the solid. Change a number and it follows them again. That is how a design can have parameters. In the picture above, the same steps are listed under them: Back, Back soft, Peg, Peg soft, Row.
 
 This is [the peg rail](../examples/peg_rail.part.txt), step by step:
 
