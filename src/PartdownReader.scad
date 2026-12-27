@@ -536,7 +536,9 @@ function far(box, n) = let(k = abs(n[0]) > 0.5 ? 0 : abs(n[1]) > 0.5 ? 1 : 2, v 
 function facefr(n, recs) = n[0] == "m" ? piecefr(n, recs) : let(i = n[1][0] == "i" ? recidx(n[1][1], recs) : undef, r = is_undef(i) ? undef : recs[i], f = n[2], fr = r[3], dn = r[1] == "add" && r[9][0] == "down", dir = fnd(f, DIRS)[1])
   is_undef(r) ? undef
   : (r[1] == "addv" || r[1] == "cutv") ? (let(e = r[2][2]) is_undef(e) ? undef : f == "start" ? e[0] : f == "end" ? e[1] : is_undef(dir) ? undef : [for (q = e) if (q[3] * dir > 0.9999) q][0])
+  : ((f == "floor" || f == "start") && len(r[9]) > 0 && r[9][0] == "shell") ? (r[9][1] < 0 ? dirframe(fr[3], fr[0] + fr[3] * r[4]) : r[9][1] > 0 ? dirframe(-fr[3], fr[0] + fr[3] * r[5]) : undef)
   : (f == "end" || f == "start") ? ((r[1] == "add" && r[2][0] != "pp") ? (((f == "end") != dn) ? dirframe(fr[3], fr[0] + fr[3] * r[5]) : dirframe(-fr[3], fr[0] + fr[3] * r[4])) : undef)
+  : (f == "floor" && r[1] == "half") ? (r[4] == 0 ? fr : dirframe(-fr[3], fr[0]))
   : f == "floor" ? ((r[1] == "cut" && r[4] > -BIG / 2) ? dirframe(fr[3], fr[0] + fr[3] * r[4]) : undef)
   : is_undef(dir) ? undef
   : let(w = far(r[10], dir), hs = [for (j = [i + 1 : 1 : len(recs) - 1]) let(h = recs[j]) if (h[1] == "half" && abs(h[3][3] * dir) > 0.999 && (h[4] == 0) == (h[3][3] * dir > 0)) h[3][0] * dir])   // a cut above or below a plane moves the face
@@ -598,13 +600,13 @@ function frompt(a, hf, recs) = let(fa = facefr(pa(a, 0), recs), fb = facefr(pa(a
         b1 = -da - (hf[0] - fa[0]) * fa[3], b2 = -db - (hf[0] - fb[0]) * fb[3], det = a11 * a22 - a12 * a21)
     abs(det) < 1e-9 ? undef : [(b1 * a22 - a12 * b2) / det, (a11 * b2 - b1 * a21) / det];
 // returns [records to add, warnings, errors]
-FKEYS = [["thread", ["pitch", "length", "from", "depth", "angle", "root", "hand"]], ["tube", ["along", "d", "bend", "wall"]], ["sweep", ["along", "bend"]], ["loft", []], ["extrude", ["down", "both", "from", "to", "draft"]], ["shell", ["open", "wall", "except"]], ["cut", ["depth", "both", "from", "outside", "above", "below", "axis", "at", "angle", "along", "d", "bend", "loft"]], ["revolve", ["axis", "at", "angle"]],
+FKEYS = [["thread", ["pitch", "length", "from", "depth", "angle", "root", "hand"]], ["tube", ["along", "d", "bend", "wall"]], ["sweep", ["along", "bend"]], ["loft", []], ["extrude", ["down", "both", "from", "to", "draft"]], ["shell", ["open", "wall", "except", "inside"]], ["split", ["by", "half"]], ["lip", ["along", "width", "height"]], ["cut", ["depth", "both", "from", "outside", "above", "below", "axis", "at", "angle", "along", "d", "bend", "loft"]], ["revolve", ["axis", "at", "angle"]],
   ["hole", ["at", "d", "depth", "counterbore_d", "counterbore_depth", "countersink_d", "countersink_angle", "thread", "thread_depth", "point", "draft"]], ["rib", ["on", "thickness"]],
   ["mirror", ["across"]], ["repeat", ["count", "by", "at"]], ["spin", ["count", "step", "about"]]];
-FACEKEYS = ["open", "except", "along", "from", "hand", "loft", "to", "above", "below", "across", "about", "axis", "on"];
+FACEKEYS = ["open", "except", "along", "from", "hand", "loft", "to", "above", "below", "across", "about", "axis", "on", "by", "inside"];
 function fbad(f, a) = let(k = badkeys(f, a, FKEYS)) len(k) > 0 ? k : [for (i = [0 : 1 : len(a) - 1]) let(x = a[i]) if (x[0] == "k" ? !isin(x[1], FACEKEYS) : (i > 0 || f == "rib")) each vbad(x[0] == "p" ? x[1] : x[2])];
-INSTEAD = [["shell", "shell (cut the inside out with its own sketch)"], ["sculpt", "sculpt (use plain extrudes and revolves)"], ["import", "import of another file"], ["part", "use of another part's file (type its sizes in as params)"], ["split", "split (cut one half away)"],
-  ["fill", "fill (use a revolve for a dome)"], ["lip", "lip (use extrude or cut)"], ["thicken", "thicken"], ["flange", "flange (use two extrudes)"], ["draft", "draft"], ["offset", "offset of faces"], ["delete", "delete of faces"]];
+INSTEAD = [["sculpt", "sculpt (use plain extrudes and revolves)"], ["import", "import of another file"], ["part", "use of another part's file (type its sizes in as params)"],
+  ["fill", "fill (use a revolve for a dome)"], ["thicken", "thicken"], ["flange", "flange (use two extrudes)"], ["draft", "draft"], ["offset", "offset of faces"], ["delete", "delete of faces"]];
 function mkfeat(name, f, a, recs, frms) =
   let(s0 = pa(a, 0), si = (!is_undef(s0) && s0[0] == "i") ? skidx(s0[1]) : undef,
       pn = is_undef(si) ? undef : SK[si][1], nf = (!is_undef(pn) && pn[0] == "i") ? fnd(pn[1], frms) : undef,
@@ -654,18 +656,57 @@ function mkfeat(name, f, a, recs, frms) =
           is_num(csd) ? [rec(str(name, "#cs"), "cut", ["k", pts, csd, d], hf, -(csd - d) / 2 / tan(csa / 2), EPS, [], undef)] : []),
         has(a, "thread") ? [str(name, ": thread drawn as a plain ", d, " mm hole")] : [], []])
   : f == "shell" ? mkshell(name, a, recs)
+  : f == "split" ? mksplit(name, a, recs)
+  : f == "lip" ? mklip(name, a, recs)
   : f == "rib" ? mkrib(name, a, recs)
   : [[], [], [str(name, ": can't draw ", f)]];
 
-function mkshell(name, a, recs) = let(w = nv(a, "wall"), on = na(a, "open"), r = recs[0], f = (is_undef(on) || on[0] != "d") ? undef : facefr(on, recs), ex = na(a, "except"))
-  (len(recs) != 1 || r[1] != "add" || len(r[11]) > 0) ? fail(name, "shell works right after one extrude, before anything else is added or cut (or cut the inside out with its own sketch)")
-  : !is_num(w) ? fail(name, "shell needs a wall") : (is_undef(f) || !sameaxis(f, r[3])) ? fail(name, "shell needs open: one flat end of the extrude")
-  : let(up = f[3] * r[3][3] > 0, ex1 = (is_undef(ex) || ex[0] != "l" || len(ex[1]) != 1 || ex[1][0][0] != "l") ? undef : ex[1][0][1], ef = is_undef(ex1) ? undef : facefr(ex1[0], recs), ok = is_undef(ex) || (!is_undef(ef) && sameaxis(ef, r[3]) && ef[3] * f[3] < 0))
-    !ok ? fail(name, "shell except: works only for the closed end") : len([for (m = r[6]) if (m[2] == 3) 1]) > 0 ? fail(name, "shell of a drafted extrude")
-    : let(fl = is_undef(ex) ? w : ev(ex1[1]), z = up ? r[4] + fl : r[5] - fl, way = up ? -1 : 1,
-          rm = [for (m = r[6]) if (m[1] == way) let(s = m[2] == 1 ? m[3] - w : m[3] - 0.5858 * w) if (s > 0.01) [z, way, m[2], s, 1]])
-      (len(r[6]) > 0 && abs(fl - w) > 1e-6) ? fail(name, "shell except: beside a rounded edge")
-      : [[upd(rec(name, "cut", ["in", r[2], w], r[3], up ? z : r[4] - EPS, up ? r[5] + EPS : z, [], undef), 6, rm)], [], []];
+// A wall of one thickness, open at the faces that are named. solid: extrudes along one line, each standing on the one before (a box with a neck).
+// The hollow is drawn as cuts: each solid's outline moved in by the wall, and through a neck as far as both outlines allow.
+function mkshell(name, a, recs) = let(w = nv(a, "wall"), on = na(a, "open"), n = len(recs), r = recs[0], O = is_undef(on) ? [] : esum(on), F = [for (o = O) (o[0] == "d" || o[0] == "m") ? facefr(o, recs) : undef], exn = na(a, "except"),
+    plain = len([for (q = recs) if (q[1] != "add" || len(q[11]) > 0 || len([for (m = q[6]) if (m[2] == 3) 1]) > 0 || !sameaxis(q[3], r[3]) || !(q[2][0] == "sk" || q[2][0] == "t")) 1]) == 0)
+  (n == 0 || !plain) ? fail(name, n == 1 && r[1] == "add" && len(r[6]) > 0 && len(r[11]) == 0 ? "shell of a drafted extrude" : "shell works right after an extrude, or a stack of them, before anything is cut (or cut the inside out with its own sketch)")
+  : !is_num(w) ? fail(name, "shell needs a wall") : isin(undef, F) ? fail(name, "can't find a face that shell leaves open")
+  : let(ax = r[3][3], at = function(q, e) (q[3][0] - r[3][0]) * ax + (q[3][3] * ax) * q[e], S = [for (q = recs) [min(at(q, 4), at(q, 5)), max(at(q, 4), at(q, 5)), q]],
+        up = n == 1 || S[1][0] > S[0][0], T = up ? S : [for (i = [n - 1 : -1 : 0]) S[i]], lo = T[0][0], hi = T[n - 1][1],
+        E = [for (f = F) abs(f[3] * ax) > 0.9999 ? (let(z = (f[0] - r[3][0]) * ax) (f[3] * ax < 0 && abs(z - lo) < 0.01) ? -1 : (f[3] * ax > 0 && abs(z - hi) < 0.01) ? 1 : undef) : 0],
+        X = is_undef(exn) ? [] : exn[0] != "l" ? undef : [for (x = exn[1]) x[0] == "l" && len(x[1]) == 2 ? (let(g = facefr(x[1][0], recs)) (is_undef(g) || abs(g[3] * ax) < 0.9999) ? undef : let(z = (g[0] - r[3][0]) * ax) abs(z - lo) < 0.01 && g[3] * ax < 0 ? [-1, ev(x[1][1])] : abs(z - hi) < 0.01 && g[3] * ax > 0 ? [1, ev(x[1][1])] : undef) : undef],
+        sides = [for (i = [0 : 1 : len(F) - 1]) if (E[i] == 0) F[i]], strips = len(sides) == 0 ? [] : n > 1 ? undef : openstrips(r, sides, w), rim = len([for (q = recs) if (len(q[6]) > 0) 1]) > 0)
+  len([for (i = [0 : 1 : n - 2]) if (abs(T[i][1] - T[i + 1][0]) > 0.01) 1]) > 0 || (n > 1 && rim) ? fail(name, "shell of a stack works only where each extrude stands flat on the one before, with no rounded edges yet")
+  : isin(undef, E) ? fail(name, "shell can leave open only the two ends and flat sides") : (is_undef(X) || isin(undef, X)) ? fail(name, "shell except: works only for the closed ends")
+  : is_undef(strips) ? fail(name, "shell can't leave that side open")
+  : let(wall = function(e) let(k = [for (x = X) if (x[0] == e) x[1]]) len(k) > 0 ? k[0] : w, z0 = isin(-1, E) ? lo - EPS : lo + wall(-1), z1 = isin(1, E) ? hi + EPS : hi - wall(1),
+        // a rounded edge at a closed end is followed on the inside
+        rims = n > 1 ? [] : [for (m = r[6]) let(e = m[1] * (r[3][3] * ax)) if (!isin(e, E)) let(q = m[2] == 1 ? m[3] - w : m[3] - 0.5858 * w) if (q > 0.01) [e < 0 ? z0 : z1, m[1], m[2], q, 1]],
+        fr = r[3], soft = idn(na(a, "inside")) == "round", one = isin(-1, E) == isin(1, E) ? 0 : isin(1, E) ? -1 : 1)
+    (len(rims) > 0 && (len(strips) > 0 || len([for (x = X) if (abs(x[1] - w) > 1e-6) 1]) > 0)) ? fail(name, "shell except: or an open side beside a rounded edge")
+    : z1 - z0 < 0.01 ? fail(name, "shell leaves no room inside")
+    : [[for (i = [0 : n - 1]) let(a0 = i == 0 ? z0 : T[i][0] + w, b0 = i == n - 1 ? z1 : T[i][1] - w) if (b0 > a0) upd(rec(i == 0 ? name : str(name, "#", i), "cut", ["in", T[i][2][2], w, strips, soft], fr, a0, b0, ["shell", one, w], undef), 6, rims),
+        for (i = [0 : 1 : n - 2]) rec(str(name, "#n", i), "cut", ["both", ["in", T[i][2][2], w, [], soft], ["in", T[i + 1][2][2], w, [], soft]], fr, max(z0, T[i][1] - w) - 0.001, min(z1, T[i + 1][0] + w) + 0.001, ["shell", 0, w], undef)], [], []];
+// the way out through each open side: from the inside of the wall to beyond the face. Beside a sharp corner it is as wide as the hollow, beside a curve as wide as the face
+function openstrips(r, sides, w) = let(L = loops_of(r)) is_undef(L) ? undef : let(
+    G = [for (P = L) let(n = len(P)) [for (i = [0 : n - 1]) let(f = segface(r, P[i], P[(i + 1) % n])) len([for (g = sides) if (f[2] * g[3] > 0.9999 && abs((fromsk(r[3], P[i], 0) - g[0]) * g[3]) < 0.01) 1]) > 0]],
+    cross2 = function(p, d, q, e) p + d * (cross(q - p, e) / cross(d, e)))
+  len([for (g = G) each [for (x = g) if (x) 1]]) < len(sides) ? undef : [for (k = [0 : len(L) - 1]) let(P = L[k], n = len(P), V = corners(P)) for (i = [0 : n - 1]) if (G[k][i]) let(a = P[i], b = P[(i + 1) % n], d = u2(b - a), out = [d[1], -d[0]],
+      side = function(p, h, sharp, t) !sharp ? [p - out * w, p + out] : let(e = u2(P[(h + 1) % n] - P[h]), o = [e[1], -e[0]], m = p + o * (G[k][h] && V[t][0] > 0 ? 1 : -w))
+          V[t][0] < 0 && !G[k][h] ? [cross2(m, e, p - out * w, d), cross2(m, e, p, d), p, p + out] : [cross2(m, e, p - out * w, d), cross2(m, e, p + out, d)],
+      A = side(a, (i + n - 1) % n, V[i][2], i), B = side(b, (i + 1) % n, V[(i + 1) % n][2], (i + 1) % n)) concat(A, [for (j = [len(B) - 1 : -1 : 0]) B[j]])];
+// Split keeps one side of a plane: half 0 below it, 1 above it
+function mksplit(name, a, recs) = let(by = na(a, "by"), pf = is_undef(by) ? undef : planefr(by, recs), h = nv(a, "half", 0)) is_undef(pf) ? fail(name, "can't find that plane")
+  : (h != 0 && h != 1) ? fail(name, "split needs half: 0 or 1") : [[rec(name, "half", [], pf, h == 0 ? 0 : -BIG, h == 0 ? BIG : 0, ["split"], undef)], [], []];
+// A strip of a flat end of an extrude, raised or cut in: along its sides, or along the hollow of a shell
+function mklip(name, a, recs) = let(on = pa(a, 0), al = na(a, "along"), w = nv(a, "width"), h = nv(a, "height"), f = (is_undef(on) || on[0] != "d") ? undef : facefr(on, recs), b = recs[0],
+    nm = is_undef(al) ? undef : al[0] == "i" ? al[1] : (al[0] == "d" && isside(al[2])) ? idn(al[1]) : undef, k = is_undef(nm) ? undef : recidx(nm, recs), c = is_undef(k) ? undef : recs[k], inner = !is_undef(c) && c[9][0] == "shell")
+  h == 0 ? [[], [], []] : (!is_num(w) || !is_num(h)) ? fail(name, "lip needs a width and a height") : (is_undef(f) || !sameaxis(f, b[3])) ? fail(name, "lip works only on a flat end of the first extrude")
+  : (is_undef(c) || !(inner || k == 0)) ? fail(name, "lip works only along the sides of the first extrude, or along a shell")
+  : len([for (q = recs) if (rkind(q) == 1) 1]) > 1 || !(b[2][0] == "sk" || b[2][0] == "t") || len([for (m = concat([for (q = recs) if (rkind(q) == 1) each concat(q[6], q[11])])) 1]) > 0 || (inner && len(c[2][3]) > 0) ? fail(name, "lip on a part with more than one extrude, an open side or rounded edges")
+  : len([for (q = recs) if (len(q[9]) > 0 && q[9][0] == "shell" && w > q[9][2] - 0.01) 1]) > 0 ? fail(name, "a lip as wide as the wall or wider")
+  : let(bb = skbb(b[2][0] == "sk" ? b[2][1] : b[2][2]), box = wbox(b[3], (f[0] - b[3][0]) * b[3][3] - abs(h), (f[0] - b[3][0]) * b[3][3] + abs(h), bb),
+        z = (f[0] - b[3][0]) * b[3][3], way = f[3] * b[3][3] > 0 ? 1 : -1, wl = inner ? c[9][2] : 0, P = ["ring", b[2], inner ? max(0, wl - w) : 0, inner ? wl : w, inner && c[2][4]],
+        other = [for (q = recs) if (q[0] != b[0] && !(len(q[9]) > 0 && (q[9][0] == "shell" || q[9][0] == "split" || q[9][0] == "lip")) && (is_undef(truebox(q)) || boxmeet(truebox(q), box))) 1])
+    len(other) > 0 ? fail(name, "lip on a face that another feature reaches")
+    : h > 0 ? [[rec(name, "add", P, b[3], way > 0 ? z - 0.001 : z - h, way > 0 ? z + h : z + 0.001, ["lip"], bb)], [], []]
+    : [[rec(name, "cut", P, b[3], way > 0 ? z + h : z - EPS, way > 0 ? z + EPS : z - h, ["lip"], undef)], [], []];
 // ---------------------------------------------------------------- threads, tubes, sweeps and lofts, on BOSL2
 // BOSL2 (BSD-2, on MakerWorld as 2.0.716) does the helix, the bends and the skins. The rules that make them equal to 3D Builds were
 // measured on its kernel: thread form, helix start, which corner of an outline meets which, how a smooth loft or spline runs.
@@ -1128,7 +1169,7 @@ function rimon(name, kind, s, r, a, ff, own, want, how, flags) = let(fr = r[3], 
   want == false || r[1] == "half" ? undef
   : r[1] == "revcut" || r[1] == "keep" || r[1] == "revkeep" ? (want == true ? "the sides of a turned or outside cut" : undef)
   : r[1] == "cut" ? (
-      own ? (named && (free || want) ? (r[2][0] != "sk" && r[2][0] != "c" && r[2][0] != "t") || len([for (q = r[6]) if (abs(q[3]) + s > r[5] - r[4]) 1]) > 0 ? "the floor of a cone, or two edges that meet" : ["same", upd(r, 6, concat(r[6], [[r[4], -1, kind, s, 1]]))] : undef)
+      own ? (named && (free || want) ? (r[2][0] != "sk" && r[2][0] != "c" && r[2][0] != "t" && !(len(r[9]) > 0 && r[9][0] == "shell" && r[9][1] != 0 && len(r[2][3]) == 0 && len(r[6]) == 0)) || len([for (q = r[6]) if (abs(q[3]) + s > r[5] - r[4]) 1]) > 0 ? "the floor of a cone, or two edges that meet" : ["same", upd(r, 6, concat(r[6], [len(r[9]) > 0 && r[9][0] == "shell" && r[9][1] > 0 ? [r[5], 1, kind, s, 1] : [r[4], -1, kind, s, 1]]))] : undef)
       : ax ? ((way > 0 ? t <= r[5] + 0.01 && t > r[4] + 0.01 : t >= r[4] - 0.01 && t < r[5] - 0.01) ?
           ((r[2][0] == "k" || r[2][0] == "kk") ? (boxmeet(truebox(r), a[10]) && abs(t) < 0.01 ? "the rim of a countersink" : undef) : cvx ? ["same", upd(r, 6, concat(r[6], [rim]))] : undef) : undef)
       : want == true ? "a cut that goes through the face sideways" : let(b = truebox(r)) (boxmeet(b, a[10], -0.01) && !is_undef(b) && abs(max([for (j = [0 : 2]) abs(ff[3][j])]) - 1) < 1e-4 && far(b, ff[3]) > ff[0] * ff[3] + 0.01 && -far(b, -ff[3]) < ff[0] * ff[3] - 0.01) ? "a cut crosses that face" : undef)
@@ -1277,9 +1318,13 @@ module prof(r) {
   else if (p[0] == "t") sh(p[1], SK[p[2]][2]);
   else if (p[0] == "pp") polygon(sn(p[1]));
   else if (p[0] == "un") { prof(upd(r, 2, p[1])); offset(delta = 0.001) slice_of_others(p[2], p[3]); }
-  else if (p[0] == "in") offset(r = -p[2], $fn = 96) prof(upd(r, 2, p[1]));
+  else if (p[0] == "in") { if (len(p) > 3) { moved_in(p[2], p[4]) prof(upd(r, 2, p[1])); for (q = p[3]) polygon(q); } else offset(r = -p[2], $fn = 96) prof(upd(r, 2, p[1])); }
+  else if (p[0] == "both") intersection() { prof(upd(r, 2, p[1])); prof(upd(r, 2, p[2])); }
+  else if (p[0] == "ring") difference() { moved_in(p[2], p[4]) prof(upd(r, 2, p[1])); moved_in(p[3], p[4]) prof(upd(r, 2, p[1])); }
   else if (p[0] == "c") for (q = p[1]) translate(q) circle(d = p[2], $fn = seg(p[2] / 2));
 }
+// the inside of a wall: behind an inside corner it is sharp, or round with inside: round
+module moved_in(w, soft) { if (soft) offset(r = -w, $fn = 96) children(); else offset(delta = -w) children(); }
 // A slab along the frame's out direction. Where a rim is rounded or beveled the slab is cut into a few bands, and each
 // band is a true slope between its two outlines (roof() gives the slope; MakerWorld's OpenSCAD has it). grow -1 for a
 // body, 1 for a cutter. With rims = "steps" each band is a flat step instead, as before.
