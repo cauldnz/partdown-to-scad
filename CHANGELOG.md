@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: the converter left out the slider after any size that has no label. It now makes one for every size with a range, in any length or angle unit, and names the sizes that get none (#21).
+- New: `partdown2scad.py --check` works without 3D Builds. It draws both ends of every slider, then all of them at their lowest and highest. With the 3D Builds kernel it compares each one too, and says which range to narrow.
+- New: a customiser made by the converter tells people to change a size back when sizes don't work together.
+- New: `test/convert.py` tests the converter.
+
 ## 2026-12-27, third release
 
 On MakerWorld (private listing).

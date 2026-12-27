@@ -16,4 +16,5 @@ jobs:
       - run: sudo apt-get update -q && sudo apt-get install -yq fonts-liberation && pip install -q numpy libigl
       - run: test/setup.sh
       - run: python3 test/check.py
-      - run: python3 src/partdown2scad.py examples/pump_ring.part.txt /tmp/ring.scad --by Test
+      - run: python3 test/convert.py
+      - run: python3 src/partdown2scad.py examples/pump_ring.part.txt /tmp/ring.scad --by Test --licence Test --check

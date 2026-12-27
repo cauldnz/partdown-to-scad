@@ -19,6 +19,10 @@ A part passes when its box is within 0.1 mm, its volume and its surface area wit
 
 To add a part, put it in `test/parts` and run `python3 test/check.py --record its_name`. Recording needs the 3D Builds kernel. Any 3D Builds design explains how to fetch its own. Point `PD_KERNEL` at a folder with a `cadpath` file (the path of the program) and an empty `lab/project` folder.
 
+## After changing the converter: `test/convert.py`
+
+It checks which sliders `src/partdown2scad.py` makes, and that the customiser draws the same solid as the reader. GitHub runs it on every pull request.
+
 ## After changing how edges are rounded: `test/fuzz.py`
 
 `python3 test/fuzz.py 150 --seed 1` makes 150 random plates and boxes, with slots, holes, fillets, copies, shells and lips, and compares the reader with 3D Builds on each. It needs the kernel. It prints the parts that come out wrong with no note and keeps their text in `test/.cache/fuzz`. The same seed makes the same parts. Use a new seed after a fix, and turn each fault into a small part in `test/parts`.

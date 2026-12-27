@@ -8,7 +8,7 @@ part "Pump sizing ring" {
   param inner_d = 62 mm in 50..68 mm "Inner diameter"
   param outer_d = 74 mm in 60..100 mm "Outer diameter"
   param height = 11 mm in 3..40 mm "Height"
-  param jaw = 48 mm in 30..64 mm "Gap between the jaw ends"
+  param jaw = 48 mm in 30..60 mm "Gap between the jaw ends"
   param jaw_round = 10 mm in 1..20 mm "Round where each jaw end meets the bore"
 
   let ro = outer_d / 2
