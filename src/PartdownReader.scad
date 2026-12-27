@@ -821,7 +821,17 @@ function mkcopy(name, f, a, recs) =
   len(src0) > 0 && len(src) == 0 ? [[], [], [str(name, ": can't copy one of two fillets on a feature")]] :
   (len(src) == 0 || isin(undef, names)) ? [[], [], [str(name, ": can't find the feature to copy")]]
   : len(bad) > 0 ? [[], [], [str(name, ": can't copy ", bad[0])]]
-  : f == "mirror" ? (let(pn = na(a, "across"), pf = is_undef(pn) ? undef : (pn[0] == "c" && pn[1] == "mid") ? midplane(pn, recs) : planefr(pn, recs))
+  : let(q = copies(name, f, a, src, recs)) len(q[2]) > 0 ? q : let(
+      // The kernel makes a copied fillet again on the solid as it is there. For one that was picked by a point that may be a longer or shorter
+      // edge than on the original, so such a rounding is only copied when it went all round and the copy stands clear of everything else.
+      bad = [for (i = [0 : 1 : len(q[0]) - 1]) let(c = q[0][i], r = src[i % len(src)]) len([for (h = r[13]) if (isin(h[0], names) && nearfillet(h[0])) 1]) > 0
+        && (len(r[12]) > 0 || len([for (o = recs) if (rkind(o) == 1 && boxmeet(truebox(o), truebox(c))) 1]) > 0)])
+    !isin(true, bad) ? q : [[for (i = [0 : len(q[0]) - 1]) bad[i] ? plaincopy(q[0][i], src[i % len(src)]) : q[0][i]], concat(q[1], [str(name, ": the rounded edge is left sharp on the copy")]), []];
+function nearfillet(nm) = len([for (s = S) if (s[0] == "feat" && s[1] == nm && s[2][0] == "c" && (s[2][1] == "fillet" || s[2][1] == "chamfer") && hasnear(s[2])) 1]) > 0;
+function hasnear(n) = n[0] == "c" ? len([for (x = n[2]) if ((x[0] == "k" && x[1] == "near") || hasnear(x[0] == "p" ? x[1] : x[2])) 1]) > 0 : n[0] == "b" ? hasnear(n[2]) || hasnear(n[3]) : false;
+function plaincopy(c, r) = let(o = r[13][0]) [for (i = [0 : len(c) - 1]) i == 2 ? o[1] : i == 6 ? o[2] : i == 11 || i == 12 ? [] : c[i]];
+function copies(name, f, a, src, recs) =
+  f == "mirror" ? (let(pn = na(a, "across"), pf = is_undef(pn) ? undef : (pn[0] == "c" && pn[1] == "mid") ? midplane(pn, recs) : planefr(pn, recs))
       is_undef(pf) ? [[], [], [str(name, ": can't find the plane to mirror across")]]
       : [[for (r = src) copyrec(r, name, ["m", pf[0], pf[3]])], [], []])
   : f == "repeat" ? (let(pts = has(a, "at") ? nv(a, "at") : undef, by = nv(a, "by"), c = nv(a, "count"),
@@ -978,8 +988,11 @@ function nearchain(name, kind, s, p, flags, recs, picks, recs0) = let(
         add = len(C) == 0, K0 = add ? [for (h = H) if (h[2]) h[0]] : C)
   (len(K0) == 0 || (add && isin("concave", flags)) || (!add && isin("concave", flags) && !isin("convex", flags))) ? undef
   : let(k = K0[0], r = recs0[k], z = (p - r[3][0]) * r[3][3], way = r[3][3] * n1 > 0 ? 1 : -1, now = recs[recidx(r[0], recs)])
-  isin([z, way, kind, s], now[6]) && !isin([z, way, kind, s], r[6]) ? recs   // an earlier point of this fillet did it
-  : let(L = loops_of(r), M1 = reaching(recs0, wbox(r[3], z - 1, z + 1, bbp([for (P = L) each P]))), far1 = is_undef(M1) ? [] : runson(M1, k, L, [r[3], p]),
+  let(L = loops_of(r), M1 = reaching(recs0, wbox(r[3], z - 1, z + 1, bbp([for (P = L) each P]))))
+  isin([z, way, kind, s], now[6]) && !isin([z, way, kind, s], r[6]) ? (   // an earlier point of this fillet did it, if there is an edge here
+    (!is_undef(M1) && len([for (o = onloop(L, tosk(r[3], p))) let(P = o[0], i = o[1], A = fromsk(r[3], P[i], z), B = fromsk(r[3], P[(i + 1) % len(P)], z), t = (p - A) * (B - A) / ((B - A) * (B - A)))
+      for (w = pieces(M1, A, B, n1, segface(r, P[i], P[(i + 1) % len(P)])[2], false, [k, add ? 0 : 1])) if (w[2] && t > w[0] - 1e-4 && t < w[1] + 1e-4) 1]) > 0) ? recs : undef)
+  : let(far1 = is_undef(M1) ? [] : runson(M1, k, L, [r[3], p]),
         // every extrude (or cut) with a face in that plane, when the outline runs on into another one
         K = len(far1) == 0 && len(K0) == 1 ? K0 : concat([k], [for (j = [0 : 1 : len(recs0) - 1]) let(o = recs0[j], y = (p - o[3][0]) * o[3][3]) if (j != k && o[1] == r[1] && plain(o) && abs(o[3][3] * n1) > 0.9999)
           if (add ? abs(y - (o[3][3] * n1 > 0 ? o[5] : o[4])) < 0.01 : (y > o[4] - 0.01 && y < o[5] + 0.01)) j]))
@@ -1306,7 +1319,9 @@ module slice_of_others(i, z) { f = R[i][3]; m = mat(f); o = f[0];
   projection(cut = true) translate([0, 0, -z]) multmatrix([[f[1][0], f[1][1], f[1][2], -o * f[1]], [f[2][0], f[2][1], f[2][2], -o * f[2]], [f[3][0], f[3][1], f[3][2], -o * f[3]], [0, 0, 0, 1]])
     for (j = [0 : 1 : len(R) - 1]) if (j != i && (R[j][1] == "add" || R[j][1] == "rev") && boxmeet(R[j][10], R[i][10])) body(R[j]); }
 module bodyi(i) { if (len(BUR[i]) == 0) body(RD[i]);
-  else intersection() { body(upd(RD[i], 6, [])); for (z = BUR[i]) body(upd(RD[i], 2, ["un", R[i][2], i, z])); } }
+  else { at = function(m) m[2] < 3 ? m[0] - m[1] * 0.02 : undef;   // each end on its own: the other one may be free
+    intersection() { body(upd(RD[i], 6, [for (m = RD[i][6]) if (!isin(at(m), BUR[i])) m]));
+      for (z = uniq(qs(BUR[i]))) body(upd(upd(RD[i], 6, [for (m = RD[i][6]) if (at(m) == z) m]), 2, ["un", R[i][2], i, z])); } } }
 module body(r) {
   if (r[1] == "addv") vnfs(r); else
   if (r[1] == "add") { if (len(r[11]) > 0) difference() { slabs(r, -1); for (w = r[11]) wedge(w); } else slabs(r, -1); }
