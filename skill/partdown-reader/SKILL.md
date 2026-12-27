@@ -36,14 +36,14 @@ is to hand over a part inside that subset, and to rewrite a part when the reader
 | `shell(open:, wall:)` | Straight after the first extrude, before any other step |
 | `hole` on a face or frame: `depth`, counterbore, countersink, rows, grids, rings | `thread: "M4"` gives a plain hole of the drill size |
 | `mirror`, `repeat`, `spin` of features | A copy is rounded only if its fillet is copied too: `repeat(boss + soft, ...)` |
-| `fillet(edges(near: [x, y, z]), r)` on the outline of a flat end | Rounds only the stretch the point lies on. Pick every stretch of one rim in the same `fillet` |
+| `fillet(edges(near: [x, y, z]), r)` on the outline of a flat end | Rounds only the stretch the point lies on. Put edges that meet in the same `fillet`, and any `chamfer` they meet before it |
 | `fillet`, `chamfer` on `edges(a.top + a.bottom, a.sides)`: where a flat end meets the sides of one extrude, cut or hole | One size per fillet |
 
 ## What it can't draw, and what to write instead
 
 | Not read | Write instead |
 | --- | --- |
-| A fillet where two curved shapes meet, or an edge picked by `near:` that runs into another outline or a showing corner | Leave it out, or build the flare into a `revolve` profile. The reader leaves such an edge sharp and says so |
+| A fillet where two curved shapes meet, or two sizes on one rim | Leave it out, or build the flare into a `revolve` profile. The reader leaves such an edge sharp and says so |
 | `shell` later than the first extrude | Cut the inside out with its own sketch |
 | `offset(face, by:)` | An `extrude` or `cut` from a sketch on that face |
 | `fill`, `lip`, `split`, `flange` | A `revolve` for a dome, an `extrude` or `cut` for a lip or flange, `cut(above:)` to split |

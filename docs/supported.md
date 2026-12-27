@@ -25,7 +25,8 @@ It reads Partdown 2 and 3, one part at a time.
 | `fillet` and `chamfer` where a flat end meets the sides of an extrude, a cut or a hole; single straight edges; `vertical` | yes, as true slopes (a round is six flats) |
 | `fillet` and `chamfer` on an edge picked by `near:` a point, on the outline of a flat end or where a slot crosses a flat face | yes, only the stretch that the point lies on |
 | A rounded foot that reaches an edge that is already rounded | stops at that edge, with a note |
-| Rounding where two curved shapes meet, or a picked stretch that runs into another outline or a showing corner | left sharp, with a note |
+| An edge that meets one rounded by an earlier step | drawn up to that edge, with a note. Put both edges in one `fillet`, or the `chamfer` before the `fillet`, and it's right |
+| Rounding where two curved shapes meet, or two sizes on one rim | left sharp, with a note |
 | `offset`, `move`, `delete` of faces, `sculpt`, `import`, `fill`, `lip`, `split`, `flange`, `skin`, lattices, cuts that `wrap` | error plate |
 | Assemblies, and parts that use another file | error plate |
 
@@ -33,7 +34,7 @@ It reads Partdown 2 and 3, one part at a time.
 
 | Not read | Write instead |
 | --- | --- |
-| A fillet where two curved shapes meet, or an edge picked by `near:` that runs into another outline or a showing corner | Leave it out, or build the flare into a `revolve` profile. The reader leaves such an edge sharp and says so |
+| A fillet where two curved shapes meet, or two sizes on one rim | Leave it out, or build the flare into a `revolve` profile. The reader leaves such an edge sharp and says so |
 | `shell` later than the first extrude | Cut the inside out with its own sketch |
 | `offset(face, by:)` | An `extrude` or `cut` from a sketch on that face |
 | `fill`, `lip`, `split`, `flange` | A `revolve` for a dome, an `extrude` or `cut` for a lip or flange, `cut(above:)` to split |

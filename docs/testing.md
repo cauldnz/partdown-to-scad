@@ -12,12 +12,16 @@ python3 test/check.py
 
 It draws every part in `test/parts` and `examples`, and compares each with an answer stored in `test/expected`. It doesn't need 3D Builds, and GitHub runs it on every pull request. Text is delivered as MakerWorld does it, with line breaks turned into spaces.
 
-A part passes when its box is within 0.1 mm, its volume within 0.1% and its surface within 0.2 mm at 300 points. Two comments change what's expected:
+A part passes when its box is within 0.1 mm, its volume and its surface area within 0.1%, and its surface within 0.2 mm at 300 points. Two comments change what's expected:
 
 - `// expect: note`: the reader should leave an edge sharp and say so
 - `// expect: plate`: the reader should refuse
 
 To add a part, put it in `test/parts` and run `python3 test/check.py --record its_name`. Recording needs the 3D Builds kernel. Any 3D Builds design explains how to fetch its own. Point `PD_KERNEL` at a folder with a `cadpath` file (the path of the program) and an empty `lab/project` folder.
+
+## After changing how edges are rounded: `test/fuzz.py`
+
+`python3 test/fuzz.py 150 --seed 1` makes 150 random plates with slots, holes, bosses, fillets and copies, and compares the reader with 3D Builds on each. It needs the kernel. It prints the parts that come out wrong with no note and keeps their text in `test/.cache/fuzz`. The same seed makes the same parts. Use a new seed after a fix, and turn each fault into a small part in `test/parts`.
 
 ## Before a release: `test/scoreboard.py`
 
