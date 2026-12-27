@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fixed: a `revolve`, or a `cut` round an axis, whose sketch lies to the left of the axis wasn't drawn, and gave no note. It is now drawn as 3D Builds does, part turns included (#32).
 - Changed: the 3D Builds screenshots show the whole Claude window, chat and all.
 - New: a page on how 3D Builds works, what Partdown is, and where Anthropic's own pages are ([docs/how-3d-builds-works.md](docs/how-3d-builds-works.md), #27).
 - New: a guide from a 3D Builds design to a MakerWorld customiser ([docs/publish-a-customiser.md](docs/publish-a-customiser.md)), and a skill that lets Claude do the conversion.

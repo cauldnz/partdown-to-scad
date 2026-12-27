@@ -1429,9 +1429,11 @@ module revolved(r, e = 0) {
   fr = r[3]; ax = r[9][0]; at = r[9][1]; u = fr[1]; v = fr[2]; n = fr[3]; o = fr[0];
   g = (is_num(r[9][2]) && abs(r[9][2]) < 360) ? r[9][2] : 360;
   sides = (abs(r[5]) > 200 && abs(r[5]) < BIG / 2) ? 2 * circle_sides : circle_sides;
-  if (ax == "x") multmatrix(mat([o + v * at, v, n, u])) rotate_extrude(angle = g, $fn = sides) intersection() { translate([0, -BIG]) square([BIG, 2 * BIG]); mirror([1, -1]) translate([0, -at]) offset(delta = e) prof(r); }
-  else multmatrix(mat([o + u * at, u, -n, v])) rotate_extrude(angle = g == 360 ? 360 : -g, $fn = sides) intersection() { translate([0, -BIG]) square([BIG, 2 * BIG]); translate([-at, 0]) offset(delta = e) prof(r); }
+  if (ax == "x") multmatrix(mat([o + v * at, v, n, u])) turn(g, sides) mirror([1, -1]) translate([0, -at]) offset(delta = e) prof(r);
+  else multmatrix(mat([o + u * at, u, -n, v])) turn(g == 360 ? 360 : -g, sides) translate([-at, 0]) offset(delta = e) prof(r);
 }
+// rotate_extrude only takes the right side of the axis, so what is drawn on the left is turned as its mirror image: a part turn goes toward the side the sketch faces there too
+module turn(g, sides) for (s = [1, -1]) scale([s, 1, 1]) rotate_extrude(angle = g, $fn = sides) intersection() { translate([0, -BIG]) square([BIG, 2 * BIG]); scale([s, 1]) children(); }
 module cones(r) { p = r[2]; h = -r[4]; multmatrix(mat(r[3])) for (q = p[1]) translate([q[0], q[1], -h]) cylinder(d1 = p[3], d2 = p[2] + 2 * EPS * (p[2] - p[3]) / 2 / h, h = h + EPS, $fn = seg(p[2] / 2)); }
 // one straight edge: the sliver a round (1) or a bevel (2) takes off. x and y of its frame point out of the two faces, z runs along the edge
 module wedge(w) { s = w[2]; multmatrix(mat(w[0])) translate([0, 0, w[3]]) linear_extrude(w[4] - w[3])
