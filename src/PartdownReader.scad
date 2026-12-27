@@ -1231,10 +1231,12 @@ function wayok(W, P, e) = abs(e) < 1e-4 || (let(Q = wayat(W, e), M = waymap(W, e
     C = len(M) == n ? [] : [for (h = [0 : 1 : len(M) - 1]) if (h > 0 ? M[h] == M[h - 1] : M[h] == M[len(M) - 1]) M[h]])
   len([for (i = [0 : 8 : n - 1]) let(z = min(i + 7, n - 1), q = [for (k = [i : z]) Q[k]], b = bbp(q), box = [0, 0, b[0][0], b[1][0], b[0][1], b[1][1]], S = [for (f = R8) if (overlap(box, f)) for (h = [f[0] : f[1]]) if (overlap(box, E[h])) E[h]])
       for (k = [i : z]) let(v = Q[k], d = min(concat([1e9], [for (g = S) if (v[0] >= g[2] && v[0] <= g[3] && v[1] >= g[4] && v[1] <= g[5]) segdist(v, g[0], g[1])]))) if (d < t - 1e-4 - t * 1e-3 - (len(C) > 0 ? 0.01 : 0) || (d > t + 0.02 && isin(k, C))) 1]) == 0);
+// where each point of an outline goes when its sides move, for one step
+function vdirs(P) = let(n = len(P), N = [for (i = [0 : n - 1]) let(d = u2(P[(i + 1) % n] - P[i])) [-d[1], d[0]]]) [for (i = [0 : n - 1]) let(a = N[(i + n - 1) % n], b = N[i], c = a * b) c < -0.9 ? undef : (a + b) / (1 + c)];
 // the sides of an outline and the way they face. round 1: a corner that points out opens into an arc as it moves out, -1: one that points in, moving in
 function facing(P, round = 0) = let(n = len(P), N = [for (i = [0 : n - 1]) let(d = u2(P[(i + 1) % n] - P[i])) [-d[1], d[0]]], K = [for (i = [0 : n - 1]) let(a = N[(i + n - 1) % n], b = N[i], w = atan2(cross(a, b), a * b)) round * w < 10 ? 0 : ceil(abs(w) / 3.75)])
   [[for (i = [0 : n - 1]) for (k = [0 : K[i]]) P[i]], [for (i = [0 : n - 1]) for (k = [0 : K[i]]) k == K[i] ? N[i] : let(w = atan2(cross(N[(i + n - 1) % n], N[i]), N[(i + n - 1) % n] * N[i])) rot2(N[(i + n - 1) % n], w * (k + 0.5) / K[i])]];
-function ways(P, lo, hi, round) = let(F = facing(P, round), U = way(F[0], F[1], lo), V = way(F[0], F[1], hi)) is_undef(U) || is_undef(V) || !wayok(U, P, lo) || !wayok(V, P, hi) ? undef : [U, V];
+function ways(P, lo, hi) = let(F = facing(P), U = way(F[0], F[1], lo), V = way(F[0], F[1], hi)) is_undef(U) || is_undef(V) || !wayok(U, P, lo) || !wayok(V, P, hi) ? undef : [U, V];
 // An outline as its convex hull and the pockets to take off it. When it gets smaller the hull gets smaller and the pockets larger, each by
 // itself, so a thin place between two pockets may come apart. A pocket's open side is moved well clear of the hull.
 function pockets(P) = let(n = len(P), H = qs(hull2d_path(P)), m = len(H), b = bbp(P), w = norm(b[1] - b[0])) concat([[for (h = H) P[h]]],
@@ -1247,12 +1249,12 @@ function skin(r, grow, zs) = (len(r[6]) == 0 || rims == "steps" || HAIR > 1 || !
       B = [for (i = [0 : len(zs) - 2]) [f(zs[i] + 1e-6), f(zs[i + 1] - 1e-6)]], deep = [for (b = B) max(abs(b[0]), abs(b[1]))], T = uniq(qs(deep)), n = len(T))
     // a solid inside the hole of another one is not for this
     (!isin(true, out) || (len([for (o = out) if (o) 1]) > 1 && len([for (i = [0 : len(L) - 1]) if (!out[i]) for (j = [0 : len(L) - 1]) if (out[j] && inpoly(L[i], L[j][0])) 1]) > 0)) ? undef
-    : let(a = skinto(r, zs, L, out, B, deep, T[n - 1])) !is_undef(a) || n < 3 ? a : let(b = skinto(r, zs, L, out, B, deep, T[n - 2])) !is_undef(b) || n < 4 ? b : skinto(r, zs, L, out, B, deep, T[n - 3]);
-function skinto(r, zs, L, out, B, deep, cap) = let(I = [for (i = [0 : len(B) - 1]) if (deep[i] < cap + 1e-5) i], i0 = I[0], i1 = I[len(I) - 1], e = [for (i = I) each B[i]], lo = min(e), hi = max(e),
+    : let(a = skinto(zs, L, out, B, deep, T[n - 1])) !is_undef(a) || n < 3 ? a : let(b = skinto(zs, L, out, B, deep, T[n - 2])) !is_undef(b) || n < 4 ? b : skinto(zs, L, out, B, deep, T[n - 3]);
+function skinto(zs, L, out, B, deep, cap) = let(I = [for (i = [0 : len(B) - 1]) if (deep[i] < cap + 1e-5) i], i0 = I[0], i1 = I[len(I) - 1], e = [for (i = I) each B[i]], lo = min(e), hi = max(e),
       G = concat([[zs[i0] - (i0 > 0 ? 0.001 : 0), B[i0][0]]], [for (i = [i0 : i1]) each concat([[zs[i + 1], B[i][1]]], i < i1 && abs(B[i][1] - B[i + 1][0]) > 0.002 ? [[zs[i + 1], B[i + 1][0]]] : [])]))
     i1 - i0 != len(I) - 1 ? undef
     // what runs into another outline is right all the same: two solids are joined, and holes are taken off one after another
-    : let(wy = function(P) ways(P, min(0, lo), max(0, hi), r[1] == "flare" ? 1 : 0),
+    : let(wy = function(P) ways(P, min(0, lo), max(0, hi)),
         A = [for (i = [0 : len(L) - 1]) let(w = wy(L[i])) each !is_undef(w) || !out[i] || lo < -1e-4 || len([for (o = out) if (o) 1]) > 1 ? [[out[i], w]] : let(H = pockets(L[i])) [for (k = [0 : len(H) - 1]) [k == 0, wy(H[k])]]])
     len([for (q = A) if (is_undef(q[1])) 1]) > 0 ? undef
     : [i0, i1, [for (q = A) let(U = q[1][0], V = q[1][1], pt = function(z, e) let(W = e < 0 ? U : V, Q = wayat(W, e)) [z, [for (m = waymap(W, e)) Q[m]]]) [q[0], [for (k = [0 : len(G) - 1]) let(a = G[k], b = G[k + 1])
