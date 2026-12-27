@@ -65,6 +65,20 @@ own = 'partdown 3 part "Names" { param N = 40 mm in 20..60 mm param seg = 30 mm 
 (tmp / "own.scad").write_text(c.set_sliders(c.convert(own)[0], {"N": 50, "seg": 25, "show": 8}))
 expect("parameters with the drawing code's own names", draw(tmp / "own.scad", "-"), (50, 25, 8))
 
+# Words that people type themselves
+tag = (repo / "examples/name_tag.part.txt").read_text(); tag_scad = c.convert(tag, words=[c.words_of("words=HELLO:Your words:length - 20", tag)])[0]
+def tagged(words, **values): (tmp / "t.scad").write_text(c.set_sliders(tag_scad, {"words": ("HELLO", words), **values})); return draw(tmp / "t.scad", "-")
+def letters(words, **values):
+    """The box round the raised letters: everything more than 3 mm up."""
+    (tmp / "t.scad").write_text(c.set_sliders(tag_scad, {"words": ("HELLO", words), **values})); out = tmp / "t.stl"
+    subprocess.run(["node", str(here / "run.mjs"), "-", str(out)], capture_output=True, env=dict(os.environ, PD_SCAD=str(tmp / "t.scad")))
+    top = [t[k:k+3] for t in struct.iter_unpack("<12fH", out.read_bytes()[84:]) for k in (3, 6, 9) if t[k+2] > 3.5]; return max(v[0] for v in top) - min(v[0] for v in top)
+expect("the text box", "// Your words\nwords = \"HELLO\";\n" in tag_scad, True)
+expect("other words", 5 < letters("Io") < 25 < letters("HELLO") < 60, True)
+expect("a quote and a backslash in the words", letters('O"N\\') > 15, True)
+expect("a long name fits, on a short tag too", (letters(c.LONG) < 60.5, letters(c.LONG, length=50) < 30.5), (True, True))
+expect("no words", tagged(""), (80, 24, 3))
+
 # #38: neither slider on its own lost the bore, but the two ends together did.
 # Use the old jaw limit to reproduce that failure, without changing the example.
 ring = (repo / "examples/pump_ring.part.txt").read_text()

@@ -57,7 +57,7 @@ Ask Claude for these while you design:
 - **One part.** For a box and its lid, use one text with a dropdown that picks which to draw, like `piece` in [the box example](../examples/box_with_lid.part.txt).
 - **Flat side down.** The customiser draws the part as you designed it, so design it the way up it prints.
 
-Parameters are numbers and choices. Lettering is part of the design, so for a sign that people put their own name on, use a customiser made for text.
+Parameters are numbers and choices. For lettering that people type themselves, put sample words in the part, such as `text("HELLO", ...)`, and open them up when you convert (step 2).
 
 What the part may contain is in [supported.md](supported.md). Give Claude that page at the start and it stays inside it.
 
@@ -82,6 +82,18 @@ box.scad: 7 parameters to change: width, depth, height, wall, lid, gap, piece (d
 
 It also names any parameter that stays fixed. `box.scad` is the whole customiser in one file.
 
+### Words that people type
+
+`--text` turns words in the part into a text box. [The name tag](../examples/name_tag.part.txt) says HELLO:
+
+```
+python3 src/partdown2scad.py examples/name_tag.part.txt name_tag.scad --text "words=HELLO:Your words:length - 20" --by "Your name" --licence "CC BY 4.0"
+```
+
+`words` is the name of the setting, `HELLO` the words in the part that it replaces, and `Your words` the help text. The last bit is how wide the words may be: a number of mm, or a sum with your parameters in it. Longer words get smaller to fit. Leave it out and they keep their size: allow about the letter height for each capital, and a little less for small letters.
+
+An empty box leaves the words out. Use `--text` again for a second line. Use `font:` in the part, because lettering without it is a thin line in 3D Builds and print letters here.
+
 ## 3. Check it
 
 Once, to fetch OpenSCAD, BOSL2, the fonts and two Python packages (needs [Node](https://nodejs.org) 22):
@@ -96,7 +108,7 @@ Then add `--check`:
 python3 src/partdown2scad.py box.part.txt box.scad --by "Your name" --licence "CC BY 4.0" --check
 ```
 
-It draws the part as designed, at both ends of each slider, with each choice in a dropdown, with pairs of slider ends together (including one low and one high), and with every slider at its lowest and at its highest. This catches some clashes, not every possible combination. Each line gives the size of what it drew:
+It draws the part as designed, at both ends of each slider, with each choice in a dropdown, with pairs of slider ends together (including one low and one high), and with every slider at its lowest and at its highest. Words that people type are drawn with one letter, a long name and nothing. This catches some clashes, not every possible combination. Each line gives the size of what it drew:
 
 ```
   ok    as it starts: 70.0 x 50.0 x 31.0 mm
