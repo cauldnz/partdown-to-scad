@@ -73,8 +73,26 @@ def setting(name, reader=here / "PartdownReader.scad"):
     return name + "_" if name in own or re.search(rf"^{name} = ", pathlib.Path(reader).read_text(), re.M) else name
 
 
-def convert(text, title=None, by=None, licence=None, hide_notes=False, reader=here / "PartdownReader.scad"):
-    """Returns the customiser's code, the parameters that people can change, and the ones that stay fixed."""
+Words = collections.namedtuple("Words", "name words label widest")
+
+
+def words_of(option, text):
+    """'name=HELLO:Your name:length - 20' opens up the words HELLO: the setting's name, the words, its help text and how wide they may be.
+    The width is a number of mm, or a sum with the part's parameters in it."""
+    m = re.fullmatch(r"(\w+)=([^:]+)(?::([^:]*))?(?::([^:]*?)(?:\s*mm)?\s*)?", option)
+    if not m: sys.exit(f"Can't read --text {option!r}. Write it as name=WORDS:Help text, or name=WORDS:Help text:60 to keep the words within 60 mm.")
+    if not re.search(r'\btext\s*\(\s*(?:words\s*:\s*)?"' + re.escape(m[2]) + '"', blank_comments(text)): sys.exit(f'There is no text("{m[2]}", ...) in this part.')
+    widest = (m[4] or "0").strip(); known = {p.name for p in params_of(text) if p.high is not None}
+    if not re.fullmatch(r"[\w\s.+\-*/()]+", widest) or not set(re.findall(r"[A-Za-z_]\w*", widest)) <= known: sys.exit(f"Can't work out the width {widest!r}. Use numbers and the names of parameters that have a range, such as 60 or length - 20.")
+    return Words(m[1], m[2], (m[3] or "").strip(), widest)
+
+
+def quote(s): return '"' + s.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n") + '"'
+
+
+def convert(text, title=None, by=None, licence=None, hide_notes=False, reader=here / "PartdownReader.scad", words=()):
+    """Returns the customiser's code, the parameters that people can change, and the ones that stay fixed.
+    words: what words_of() makes, for lettering that people type themselves."""
     text = text.replace("\r", ""); name = re.search(r'part\s+"([^"]+)"', text); every = params_of(text)
     sliders = [p for p in every if p.high is not None]; fixed = [p for p in every if p.high is None]
     credit = ". ".join(([f"(c) {by}"] if by else []) + ([f"Licence: {licence}"] if licence else []))
@@ -87,7 +105,7 @@ def convert(text, title=None, by=None, licence=None, hide_notes=False, reader=he
         u = unit_name(p); label = "" if p.label.lower() == p.name.replace("_", " ") else p.label
         help_text = f"{label} ({u})" if label and u else label or (f"in {u}" if u else "")
         head += [f"// {help_text}"] * bool(help_text) + [f"{setting(p.name, reader)} = {g(p.value)}; // [" + (", ".join(f"{n}:{name[:1].upper() + name[1:]}" for n, name in sorted(p.choices.items())) if p.choices else f"{g(p.low)}:{g(step(p))}:{g(p.high)}") + "]"]
-    quoted = text.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
+    for w in words: head += [f"// {w.label}"] * bool(w.label) + [f"{setting(w.name, reader)} = {quote(w.words)};"]
     typed = ', ", ", '.join(f'"{p.name} = ", {setting(p.name, reader)}, "{" " + p.unit if p.unit else ""}"' for p in sliders)
     code = pathlib.Path(reader).read_text(); mark = "/* [Hidden] */\n"; body = code[code.index(mark) + len(mark):]
 
@@ -99,19 +117,22 @@ def convert(text, title=None, by=None, licence=None, hide_notes=False, reader=he
     swap("""lines = concat(["PARTDOWN READER CAN'T DRAW THIS PART", "", "Send a screenshot of this plate to your AI:", ""], ASK_ERR, ["", str("Partdown Reader ", READER_VERSION)]);""",
          """lines = concat(["THESE SETTINGS DON'T WORK TOGETHER", ""], [for (e = NUMERR) each wrap1(e, 46)], len(NUMERR) > 0 ? [""] : [], ["Go back to the ones it started with,", "then change one at a time."]);""")
     if hide_notes: swap("if (len(WARN) > 0) warn_notes();", "")
-    hidden = [mark.strip(), f'partdown = "{quoted}";', f"parameters = str({typed});" if sliders else 'parameters = "";', 'rims = "smooth"; rim_step = 0.2; circle_sides = 128;']
+    if words: swap("typed = [];", "typed = [" + ", ".join(f"[{quote(w.words)}, {setting(w.name, reader)}, {re.sub(r'[A-Za-z_]\w*', lambda n: setting(n[0], reader), w.widest)}]" for w in words) + "];")
+    hidden = [mark.strip(), f"partdown = {quote(text)};", f"parameters = str({typed});" if sliders else 'parameters = "";', 'rims = "smooth"; rim_step = 0.2; circle_sides = 128;']
     return "\n".join(head) + "\n\n" + "\n".join(hidden) + "\n" + body, sliders, fixed
 
 
 def set_params(text, values):
-    """The part's text with other values in it."""
+    """The part's text with other values in it. A value for lettering is (the words in the part, the new words)."""
+    for old, new in (v for v in values.values() if isinstance(v, tuple)): text = re.sub(r'(\btext\s*\(\s*(?:words\s*:\s*)?)"' + re.escape(old) + '"', lambda m: m[1] + f'"{new}"', text)
     for m in reversed(list(PARAM.finditer(blank_comments(text)))):
         if m["name"] in values: text = text[:m.start("value")] + g(values[m["name"]]) + text[m.end("value"):]
     return text
 
 
 def set_sliders(scad, values):
-    for n, v in ((setting(n), v) for n, v in values.items()): scad = re.sub(rf"^{n} = [^;]+;", f"{n} = {g(v)};", scad, count=1, flags=re.M)
+    for n, v in ((setting(n), v) for n, v in values.items()):
+        new = f"{n} = {quote(v[1]) if isinstance(v, tuple) else g(v)};"; scad = re.sub(rf'^{n} = (?:"(?:[^"\\\\]|\\\\.)*"|[^;"]+);', lambda m: new, scad, count=1, flags=re.M)
     return scad
 
 
@@ -121,8 +142,11 @@ def box(stl):
     return tuple(round(max(axis) - min(axis), 2) for axis in zip(*points))
 
 
-def check_cases(sliders):
-    """Defaults, each end or choice, and pairs of slider ends, then all ends together."""
+LONG = "WILHELMINA MARGARETHA"   # 21 letters, about as wide as names get
+
+
+def check_cases(sliders, words=()):
+    """Defaults, each end or choice, and pairs of slider ends, then all ends together, then one letter, a long name and nothing for lettering."""
     cases = [("as it starts", {})] + [(f"{p.name} = {g(v)}", {p.name: v}) for p in sliders for v in (sorted(p.choices) if p.choices else (p.low, p.high))]
     # Two ends can clash even when each works on its own. Don't draw a pair again
     # if one end is already the default, or both ends were tested together before.
@@ -137,7 +161,8 @@ def check_cases(sliders):
             if key(values) in seen: continue
             seen.add(key(values))
             cases.append((f"{p.name} = {g(a)}, {q.name} = {g(b)}", values))
-    return cases + together
+    return cases + together + [(f'{w.name} = "{v}"', {w.name: (w.words, v)}) for w in words for v in ("I", LONG, "")] + (
+        [(f'every slider at its lowest, {w.name} = "{LONG}"', {**together[0][1], w.name: (w.words, LONG)}) for w in words] if together else [])
 
 
 def render_problem(output):
@@ -146,7 +171,7 @@ def render_problem(output):
     return (m[1].strip() or "unspecified error") if m else None
 
 
-def check(text, scad, sliders):
+def check(text, scad, sliders, words=()):
     """Draws the check cases. With PD_KERNEL set, compares each with 3D Builds."""
     if not (repo / "test/node_modules").exists(): sys.exit("Run test/setup.sh once, then --check works.")
     kernel = bool(os.environ.get("PD_KERNEL"))
@@ -155,9 +180,12 @@ def check(text, scad, sliders):
         try: import numpy as np, igl, scoreboard as sb
         except ModuleNotFoundError: sys.exit("Comparing with 3D Builds needs two more packages. Run: pip install numpy libigl")
         sys.argv = argv
-    cases = check_cases(sliders)
+    cases = check_cases(sliders, words)
+    widest = {w.name: w.widest for w in words}
     count = collections.Counter(); slowest = 0
     for label, values in cases:
+        # 3D Builds has no empty lettering, and doesn't make long words smaller
+        kernel = bool(os.environ.get("PD_KERNEL")) and not any(isinstance(v, tuple) and (not v[1] or widest[n] != "0") for n, v in values.items())
         tmp = pathlib.Path(tempfile.mkdtemp()); (tmp / "part.part.txt").write_text(set_params(text, values)); src = set_sliders(scad, values)
         ref, err = sb.kernel(str(tmp / "part.part.txt")) if kernel else (None, None)
         if err:
@@ -197,13 +225,18 @@ def main():
     p = argparse.ArgumentParser(description="Turn a 3D Builds part into a MakerWorld customiser with a slider or a dropdown for each parameter.", epilog="The whole route is in docs/publish-a-customiser.md.")
     p.add_argument("part", type=pathlib.Path, help="the part's text, a .part.txt file"); p.add_argument("out", type=pathlib.Path, help="the customiser to write, a .scad file")
     p.add_argument("--title", help="first line of the file (default: the part's name)"); p.add_argument("--by", help="your name, for the credit line"); p.add_argument("--licence", "--license", help='your licence, such as "CC BY 4.0"')
+    p.add_argument("--text", action="append", default=[], metavar="NAME=WORDS:HELP[:WIDEST]", help="let people type their own words in place of WORDS, at most WIDEST mm wide; can be given more than once")
     p.add_argument("--check", action="store_true", help="draw it at both ends of every slider and pairs of ends together"); p.add_argument("--hide-notes", action="store_true", help="don't show a CHECK note beside the part, once you're happy with how it is drawn")
     p.add_argument("--reader", type=pathlib.Path, default=here / "PartdownReader.scad", help=argparse.SUPPRESS)
-    a = p.parse_args(); text = a.part.read_text(); scad, sliders, fixed = convert(text, a.title, a.by, a.licence, a.hide_notes, a.reader); a.out.write_text(scad)
+    a = p.parse_args(); text = a.part.read_text(); words = [words_of(w, text) for w in a.text]
+    clash = [w.name for w in words if w.name in [q.name for q in params_of(text)] + [o.name for o in words if o is not w]]
+    if clash: sys.exit(f"Two settings would be called {clash[0]}. Give the words another name.")
+    scad, sliders, fixed = convert(text, a.title, a.by, a.licence, a.hide_notes, a.reader, words); a.out.write_text(scad)
     print(f"{a.out}: {len(sliders)} parameter{'' if len(sliders) == 1 else 's'} to change" + (": " + ", ".join(s.name + (" (dropdown)" if s.choices else "") for s in sliders) if sliders else ""))
+    if words: print("Words to type: " + ", ".join(w.name for w in words))
     if fixed: print("Fixed, because it has no range: " + ", ".join(s.name for s in fixed))
     if not (a.by and a.licence): print('Add --by "Your name" and --licence "..." before you publish.')
-    if a.check: sys.exit(not check(text, scad, sliders))
+    if a.check: sys.exit(not check(text, scad, sliders, words))
 
 
 if __name__ == "__main__": main()

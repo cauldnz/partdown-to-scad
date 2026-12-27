@@ -25,6 +25,7 @@ READER_VERSION = "1.0.2";   // the same number as the top of CHANGELOG.md; see R
 THREAD_TURN = undef;   // where a full-length thread starts, in turns; any value is a good thread (only the tests set it)
 // what BOSL2's own shapes expect to find set (its std.scad sets these only when it is included, and we only 'use' it)
 $transform = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]]; $tags = undef; $tag = ""; $save_tag = undef; $tag_prefix = ""; $overlap = 0; $color = "default"; $save_color = undef; $anchor_override = undef; $attach_to = undef; $attach_anchor = [[0, 0, 0], [0, 0, 0], [0, 0, 1], 0]; $attach_alignment = undef; $parent_anchor = [0, 0, -1]; $parent_spin = 0; $parent_orient = [0, 0, 1]; $parent_size = undef; $parent_geom = undef; $parent_parts = undef; $attach_inside = false; $edge_angle = undef; $edge_length = undef; $tags_shown = "ALL"; $tags_hidden = []; $ghost_this = false; $ghost = false; $ghosting = false; $highlight_this = false; $highlight = false;
+typed = [];   // a customiser puts the words that people type here: [the words in the part, the words typed, how wide they may be or 0]
 show = "";
 SAMPLE = "partdown 3 part \"Shelf bracket\" { material \"PETG\" color \"#d97757\" param width = 40 mm in 20..80 mm \"Width\" param depth = 60 mm in 40..120 mm \"Depth of the foot\" param height = 50 mm in 40..100 mm \"Height of the wall\" param thick = 5 mm in 3..8 mm \"Thickness\" param screw_d = 4.5 mm in 3..6 mm \"Screw holes\" sketch foot_plan on xy { outline = rect(width, depth, center: [0, -depth / 2], corner: [6 mm, 6 mm, 0, 0]) } foot = extrude(foot_plan, thick) sketch wall_plan on xz { outline = rect(width, height, center: [0, height / 2], corner: [0, 0, 6 mm, 6 mm]) } wall = extrude(wall_plan, thick) foot_screws = hole(foot.top, at: row(from: [-width / 4, -depth * 0.7], to: [width / 4, -depth * 0.7], count: 2), d: screw_d, countersink_d: 2 * screw_d) wall_screw = hole(wall.front, at: [0, height * 0.7], d: screw_d) foot_rim = chamfer(edges(foot.top, foot.sides), 1 mm) }";
 // Text copied from a web page or a chat app brings odd spaces and curly quotes; make them plain before reading.
@@ -41,7 +42,7 @@ function trim_part(s) = let(a = find_at(s, "partdown "), b = find_at(s, "part \"
 
 SHAPES_OK = ["rect", "circle", "slot", "polygon", "ngon", "ellipse", "path", "stroke", "move", "turn", "mirror", "offset", "round", "repeat", "spin", "text", "gear"];
 SHKEYS = [["gear", ["module", "pressure_angle", "backlash", "turn", "shift", "inside", "center", "arcs"]], ["rect", ["center", "corner", "turn"]], ["circle", ["d", "r", "center"]], ["slot", ["from", "to", "width", "end_width"]], ["polygon", ["corner"]], ["ngon", ["across", "d", "r", "center", "turn"]],
-  ["ellipse", ["center", "turn"]], ["path", []], ["stroke", ["width"]], ["move", ["by"]], ["turn", []], ["mirror", ["across", "at"]], ["offset", []], ["round", []], ["repeat", ["at"]], ["spin", ["count", "step"]], ["text", ["height", "font", "at", "align", "stroke", "italic"]]];
+  ["ellipse", ["center", "turn"]], ["path", []], ["stroke", ["width"]], ["move", ["by"]], ["turn", []], ["mirror", ["across", "at"]], ["offset", []], ["round", []], ["repeat", ["at"]], ["spin", ["count", "step"]], ["text", ["height", "font", "at", "align", "stroke", "italic", "fit"]]];
 EDGEMAX = 1200;   // above this the exact outline takes too long
 SHARP = 0.2588;   // sine of 15 degrees: a smaller turn is part of a curve
 
@@ -184,10 +185,13 @@ FIRST = [["extrude", ["sketch", "height"]], ["cut", ["sketch"]], ["revolve", ["s
 function inplace(f, a) = let(k = fnd(f, FIRST)[1]) (is_undef(k) || len([for (x = a) if (x[0] == "k" && isin(x[1], k)) 1]) == 0) ? a
   : let(P = [for (x = a) if (x[0] != "k") x], N = [for (w = k) [for (x = a) if (x[0] == "k" && x[1] == w) ["p", x[2]]]], free = [for (i = [0 : len(k) - 1]) if (len(N[i]) == 0) i])
     concat([for (i = [0 : len(k) - 1]) if (len(N[i]) > 0) N[i][0] else let(q = P[[for (j = [0 : len(free) - 1]) if (free[j] == i) j][0]]) if (!is_undef(q)) q], [for (j = [len(free) : 1 : len(P) - 1]) P[j]], [for (x = a) if (x[0] == "k" && !isin(x[1], k)) x]);
+// In a customiser people can type words of their own (typed) in place of the ones in the part. fit: how wide they may be
+function retype(a) = let(w = a[0][1][0] == "s" ? [for (t = typed) if (t[0] == a[0][1][1]) t] : []) len(w) == 0 ? a
+  : concat([["p", ["s", w[0][1]]]], [for (i = [1 : 1 : len(a) - 1]) a[i]], w[0][2] > 0 ? [["k", "fit", ["n", w[0][2]]]] : []);
 function xp(n, b = []) = let(t = n[0])
   t == "i" ? (let(f = fnd(n[1], b)) is_undef(f) ? n : f[1])
   : t == "c" ? (let(f = fnd(n[1], FM), its = xits(n[2], n[1] == "plot" ? [for (q = b) if (q[0] != n[2][0][1][1]) q] : b))
-      is_undef(f) ? ["c", n[1], inplace(n[1], its)] : is_undef(f[2]) ? n : (let(v = [for (x = its) if (x[0] == "p") x[1]]) xp(f[2], [for (i = [0 : 1 : len(f[1]) - 1]) [f[1][i], v[i]]])))
+      is_undef(f) ? ["c", n[1], n[1] == "text" && len(typed) > 0 ? retype(inplace(n[1], its)) : inplace(n[1], its)] : is_undef(f[2]) ? n : (let(v = [for (x = its) if (x[0] == "p") x[1]]) xp(f[2], [for (i = [0 : 1 : len(f[1]) - 1]) [f[1][i], v[i]]])))
   : t == "neg" ? ["neg", xp(n[1], b)] : t == "l" ? ["l", [for (x = n[1]) xp(x, b)]] : t == "x" ? ["x", xp(n[1], b), xp(n[2], b)]
   : t == "b" ? ["b", n[1], xp(n[2], b), xp(n[3], b)] : t == "d" ? ["d", xp(n[1], b), n[2]] : t == "m" ? ["m", xp(n[1], b), n[2], xits(n[3], b)] : n;
 S = [for (s = S0) (s[0] == "param" || s[0] == "let") ? ((s[2][0] == "c" && s[2][1] == "formula") ? ["skip"] : [s[0], s[1], xp(s[2])])
@@ -401,6 +405,14 @@ function stroke_pts(a) = let(P = stroke_line(a), h = nv(a, "width", 1) / 2, k = 
     L = side(h), Q = side(-h)) concat(Q, [for (i = [k - 1 : -1 : 0]) L[i]]);
 // the kernel's own four typefaces, which MakerWorld has too, each with its capitals' height as a share of the size
 FONTS = [["sans", "Poppins:style=Medium", 0.695], ["bold", "Poppins:style=Bold", 0.702], ["serif", "Lora:style=SemiBold", 0.7], ["mono", "Geist Mono:style=SemiBold", 0.71]];
+// how wide each letter is, from the space to the ~, in thousandths of the type size; one number where all are the same
+LETTERS = [["sans", [260, 321, 323, 872, 650, 794, 761, 172, 492, 492, 504, 714, 225, 585, 241, 514, 641, 350, 577, 594, 647, 639, 642, 560, 638, 635, 245, 304, 612, 774, 590, 538, 1025, 697, 630, 773, 709, 524, 515, 773, 705, 264, 564, 633, 444, 882, 721, 784, 595, 787, 632, 604, 564, 690, 694, 999, 660, 605, 558, 485, 717, 484, 654, 798, 254, 678, 678, 600, 678, 617, 332, 678, 649, 264, 264, 554, 264, 1039, 649, 638, 678, 678, 384, 534, 372, 649, 576, 825, 499, 582, 471, 516, 324, 516, 553]],
+  ["bold", [212, 392, 411, 904, 658, 870, 798, 221, 477, 477, 534, 628, 287, 580, 282, 453, 652, 376, 571, 605, 677, 650, 637, 535, 648, 615, 284, 347, 551, 696, 541, 538, 1080, 737, 659, 762, 727, 541, 547, 762, 731, 295, 578, 697, 477, 918, 752, 786, 624, 788, 652, 615, 591, 705, 730, 1052, 715, 671, 596, 510, 802, 510, 709, 780, 291, 679, 679, 605, 679, 616, 360, 679, 674, 295, 294, 618, 295, 1059, 674, 637, 679, 679, 428, 558, 406, 674, 626, 866, 588, 632, 496, 499, 291, 499, 636]],
+  ["serif", [263, 261, 333, 857, 568, 893, 678, 195, 299, 299, 529, 530, 251, 477, 237, 696, 631, 392, 534, 559, 545, 542, 576, 466, 569, 577, 250, 266, 530, 530, 530, 493, 794, 654, 648, 692, 754, 623, 563, 756, 798, 370, 425, 702, 595, 954, 769, 777, 628, 779, 667, 588, 647, 757, 690, 1009, 682, 656, 606, 377, 696, 377, 823, 798, 433, 521, 576, 523, 597, 539, 359, 556, 614, 312, 288, 575, 299, 911, 628, 572, 600, 574, 464, 478, 404, 611, 527, 808, 542, 543, 513, 357, 250, 357, 530]],
+  ["mono", 600]];
+function wordwidth(a) = let(f = font_of(a), w = fnd(f[0], LETTERS)[1], s = a0(a)) nv(a, "height", 5) / f[2] / 1000 * ([for (c = s) let(o = ord(c)) !is_list(w) ? w : o > 31 && o < 127 ? w[o - 32] : o > 11903 ? 1000 : 700] * [for (c = s) 1]);
+// Words that someone typed get smaller when they are wider than they may be, and stay at the same middle height
+function wordfit(a) = (!has(a, "fit") || len(a0(a)) == 0) ? 1 : min(1, nv(a, "fit") / wordwidth(a));
 function font_of(a) = let(f = fnd(idn(na(a, "font")), FONTS)) is_undef(f) ? FONTS[0] : f;
 module sh(n, shapes) {
   t = n[0];
@@ -437,7 +449,7 @@ module sh(n, shapes) {
     else if (f == "offset") { d = a1(a); if (d >= 0) offset(r = d, $fn = seg(d)) sh(pa(a, 0), shapes); else offset(r = d, $fn = seg(d)) sh(pa(a, 0), shapes); }
     else if (f == "repeat") for (p = pts2(kv(a, "at", concat([["#", shapes]], E), []))) translate(p) sh(pa(a, 0), shapes);
     else if (f == "spin") { c = nv(a, "count", 1); for (i = [0 : c - 1]) rotate(i * nv(a, "step", 360 / c)) sh(pa(a, 0), shapes); }
-    else if (f == "text") { al = idn(na(a, "align")); translate(nv(a, "at", [0, 0]))
+    else if (f == "text") { al = idn(na(a, "align")); k = wordfit(a); translate(nv(a, "at", [0, 0]) + [0, (1 - k) * nv(a, "height", 5) / 2]) scale(k)
       text(a0(a), size = nv(a, "height", 5) * 0.72 / font_of(a)[2], font = font_of(a)[1], $fn = 48, halign = al == "center" ? "center" : al == "right" ? "right" : "left"); }
   }
 }

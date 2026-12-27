@@ -1,0 +1,15 @@
+partdown 3
+part "Name tag" {
+  material "PETG"
+  color "#1f7f86"
+  param length = 80 mm in 50..120 mm "Length of the tag"
+  param height = 24 mm in 18..40 mm "Height of the tag"
+  param raised = 1 mm in 0.4..2 mm "How far the words stand out"
+  // The words sit between the ring hole and the far end
+  let hole_x = 6 mm - length / 2
+  sketch plan on xy { outline = rect(length, height, corner: 6 mm) - circle(d: 5 mm, center: [hole_x, 0]) }
+  tag = extrude(plan, 3 mm)
+  rim = fillet(edges(tag.top, tag.sides), 0.8 mm)
+  sketch words_plan on xy(3 mm) { words = text("HELLO", height: 10 mm, font: bold, at: [4 mm, -5 mm], align: center) }
+  words = extrude(words_plan, raised)
+}

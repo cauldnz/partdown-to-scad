@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- New: `--text` lets people type their own words into a customiser. Long words shrink to fit a width you give, and an empty box leaves them out (#43). `examples/name_tag.part.txt` shows it.
+
 ## 1.0.2, 2026-12-27
 
 - Fixed: a sum with no answer, such as the square root of a negative number, was drawn as something else. The reader now shows its plate and says which line it is in and why, as 3D Builds does. The same goes for dividing by zero, a size, height or radius of 0 or less, a corner radius that doesn't fit, a count that isn't a whole number, and an outline that crosses itself (#38).

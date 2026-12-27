@@ -27,6 +27,7 @@ Then look at each `param` as a stranger would:
 - **Choices:** a `count` whose label names every number, `"Shape of the pegs: 0 round, 1 six-sided, 2 square"`, becomes a dropdown with those names. The design picks from a list, `[48, 6, 4][shape]`. `examples/peg_rail.part.txt` has a count, an angle, a choice and a yes or no.
 - **Links:** let one `param` drive the rest through `let`.
 - **More than one piece:** a choice that picks the piece, `param piece: count = 0 in 0..1 "Which piece: 0 box, 1 lid"`, and lists indexed by it. `examples/box_with_lid.part.txt` shows how.
+- **Words that people type:** put sample words in the part with a `font:`, then add `--text "words=HELLO:Your words:length - 20"` in step 3: the setting's name, the words it replaces, the help text, and how wide they may be (mm, or a sum with the parameters). `examples/name_tag.part.txt` shows how.
 - **Way up:** the part is drawn as written. Turn it so that it prints flat side down.
 
 If you change the design, not just names and ranges, build it in 3D Builds again and tell the user what changed.
