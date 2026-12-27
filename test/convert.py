@@ -2,7 +2,9 @@
 """Tests the converter, src/partdown2scad.py: which sliders and dropdowns it makes, and that the customiser draws what the reader draws.
 
 python3 test/convert.py          needs test/setup.sh first, but no 3D Builds"""
-import re, sys, pathlib, tempfile, subprocess, os
+import collections, itertools, re, struct, sys, pathlib, tempfile, subprocess, os
+from concurrent.futures import ThreadPoolExecutor
+from unittest.mock import patch
 here = pathlib.Path(__file__).resolve().parent; repo = here.parent; sys.path.insert(0, str(repo / "src"))
 import partdown2scad as c
 
@@ -57,4 +59,51 @@ def draw(scad_file, part, params=""):
     return c.box(out) if out.exists() else r.stdout[-300:]
 tmp = pathlib.Path(tempfile.mkdtemp()); (tmp / "c.scad").write_text(c.set_sliders(c.convert(box)[0], {"width": 90, "depth": 60, "piece": 1}))
 expect("the customiser and the reader draw the same", draw(tmp / "c.scad", "-"), draw(repo / "src/PartdownReader.scad", repo / "examples/box_with_lid.part.txt", "width = 90 mm, depth = 60 mm, piece = 1"))
+
+# #38: neither slider on its own lost the bore, but the two ends together did.
+# Use the old jaw limit to reproduce that failure, without changing the example.
+ring = (repo / "examples/pump_ring.part.txt").read_text()
+old_ring = ring.replace("jaw = 48 mm in 30..48", "jaw = 48 mm in 30..60")
+old_scad, old_sliders, _ = c.convert(old_ring)
+mixed = {"inner_d": 50, "jaw": 60}
+expect("check tries the mixed ends that lost the bore", mixed in [v for _, v in c.check_cases(old_sliders)], True)
+
+def render(scad, params):
+    with tempfile.TemporaryDirectory() as d:
+        src, out = pathlib.Path(d) / "c.scad", pathlib.Path(d) / "o.stl"
+        src.write_text(c.set_sliders(scad, params))
+        r = subprocess.run(["node", str(here / "run.mjs"), "-", str(out)], capture_output=True, text=True, env=dict(os.environ, PD_SCAD=str(src)))
+        return r.stdout + r.stderr, out.read_bytes() if out.exists() else b""
+
+log, _ = render(old_scad, mixed)
+expect("mixed ends report an OpenSCAD error", bool(c.render_problem(log)), True)
+with patch.object(c, "check_cases", return_value=[("mixed ends", mixed)]):
+    expect("the checker rejects that export", c.check(old_ring, old_scad, old_sliders), False)
+expect("an OpenSCAD warning isn't an error", c.render_problem("WARNING: example"), None)
+
+# Draw every corner of the new ranges. Check the bore is still open and every
+# mesh edge belongs to two triangles; an STL with a filled bore also has a box.
+ring_scad, ring_sliders, _ = c.convert(ring)
+def ring_corner(values):
+    params = dict(zip((p.name for p in ring_sliders), values))
+    log, data = render(ring_scad, params)
+    if c.render_problem(log) or "PARTDOWN ERROR" in log or not data:
+        return params, "couldn't draw"
+    tris = [tuple(tuple(t[k:k+3]) for k in (3, 6, 9)) for t in struct.iter_unpack("<12fH", data[84:])]
+    if not tris: return params, "empty STL"
+    edges = collections.Counter(tuple(sorted((t[i], t[(i+1)%3]))) for t in tris for i in range(3))
+    if any(n != 2 for n in edges.values()): return params, "mesh edge not shared by two triangles"
+    z = max(v[2] for t in tris for v in t)
+    for t in tris:
+        if not all(abs(v[2] - z) < 1e-5 for v in t): continue
+        # The 2D origin must not be inside a top-face triangle.
+        cross = [t[i][0]*t[(i+1)%3][1] - t[i][1]*t[(i+1)%3][0] for i in range(3)]
+        if abs(sum(cross)) > 1e-6 and (min(cross) >= -1e-6 or max(cross) <= 1e-6):
+            return params, "bore covered at the centre"
+    return None
+
+corners = itertools.product(*[(p.low, p.high) for p in ring_sliders])
+with ThreadPoolExecutor(max_workers=4) as ex:
+    failed = [result for result in ex.map(ring_corner, corners) if result is not None]
+expect("the pump ring has an open bore and closed mesh at all 32 corners", failed, [])
 sys.exit(bool(bad))

@@ -45,7 +45,7 @@ In the same chat:
 
 > Turn this part into a MakerWorld customiser with github.com/cauldnz/partdown-to-scad. Follow skill/partdown-to-customiser/SKILL.md in that repo.
 
-Claude checks both ends of every slider and every choice, and gives you one `.scad` file. To run it yourself:
+Claude checks both ends of every slider, pairs of ends together and every choice, and gives you one `.scad` file. To run it yourself:
 
 ```
 python3 src/partdown2scad.py examples/peg_rail.part.txt peg_rail.scad --title "Peg rail" --by "Your name" --licence "CC BY 4.0" --check

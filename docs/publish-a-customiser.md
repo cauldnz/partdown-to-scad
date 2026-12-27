@@ -96,7 +96,7 @@ Then add `--check`:
 python3 src/partdown2scad.py box.part.txt box.scad --by "Your name" --licence "CC BY 4.0" --check
 ```
 
-It draws the part as designed, at both ends of each slider, with each choice in a dropdown, and with every slider at its lowest and at its highest. Each line gives the size of what it drew:
+It draws the part as designed, at both ends of each slider, with each choice in a dropdown, with pairs of slider ends together (including one low and one high), and with every slider at its lowest and at its highest. This catches some clashes, not every possible combination. Each line gives the size of what it drew:
 
 ```
   ok    as it starts: 70.0 x 50.0 x 31.0 mm
@@ -107,6 +107,7 @@ It draws the part as designed, at both ends of each slider, with each choice in 
 | You see | Do this |
 | --- | --- |
 | `BAD ... error plate: grip: can't draw ...` | Tell Claude the words after `error plate`. [supported.md](supported.md) says what to write instead |
+| `BAD ... OpenSCAD error: ...` | The export is not reliable, even if there is an STL. Fix the expression or narrow the ranges before publishing |
 | `note: ... rounded edge left sharp` | Ask Claude to round that edge another way. If you're happy with it sharp, add `--hide-notes` |
 | Something that looks wrong | Narrow that slider's range |
 | `NARROW THE RANGE` | 3D Builds can't build that. Bring that end in |
