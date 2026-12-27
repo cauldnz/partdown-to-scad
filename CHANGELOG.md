@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: the pump ring could lose its bore when two sliders were changed together. Narrowed the ranges without changing the default or the 64 mm bore (#38).
+- Fixed: the converter checks pairs of slider ends and fails on OpenSCAD errors, even if an STL was written (#38).
+
 ## 1.0.1, 2026-12-27
 
 - Fixed: a `revolve`, or a `cut` round an axis, whose sketch lies to the left of the axis wasn't drawn, and gave no note. It is now drawn as 3D Builds does, part turns included (#32).

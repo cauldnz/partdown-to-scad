@@ -39,16 +39,16 @@ python3 src/partdown2scad.py NAME.part.txt NAME.scad --title "..." --by "..." --
 
 Ask the user for the name and the licence if you don't have them.
 
-- `BAD`: rewrite the step it names, using `docs/supported.md`.
+- `BAD`: rewrite the step it names, using `docs/supported.md`, or narrow ranges that clash. An OpenSCAD error fails the check even if it writes an STL.
 - `note:` something is drawn differently from 3D Builds. Rewrite the step. Use `--hide-notes` only when the user has seen the difference and is happy.
 - `NARROW THE RANGE`: 3D Builds can't build that. Bring that end in.
 - `CLASH`: two ends don't work together. Narrow one if people are likely to go there, or limit it with `min` or `max` in a `let`.
 - `CAN'T BUILD`: the text doesn't build as it is. If it needs another file, put that file's values in as `param`s.
 - Compare the overall size on the first line with the part in 3D Builds: they agree within 0.1 mm.
 
-Without `PD_KERNEL` the check shows that everything draws, not that it matches. So build the part in 3D Builds at both ends of each slider as well, or set `PD_KERNEL` as in `docs/testing.md` and the check does it for you.
+The check tries each end and dropdown choice, pairs of ends together, and all lows/all highs. It cannot check every combination. Without `PD_KERNEL` the check shows which tested settings draw, not that they match. So build the part in 3D Builds at both ends of each slider as well, or set `PD_KERNEL` as in `docs/testing.md` and the check does it for you.
 
-Don't hand over a file while any line says `BAD`, `NARROW THE RANGE` or `CAN'T BUILD`.
+Don't hand over a file while any line says `BAD`, `NARROW THE RANGE`, `CLASH` or `CAN'T BUILD`.
 
 ## 4. Hand it over
 

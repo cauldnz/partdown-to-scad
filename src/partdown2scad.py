@@ -5,7 +5,7 @@ python3 src/partdown2scad.py bracket.part.txt bracket.scad --title "Shelf bracke
 
 The customiser is the reader with the part's text inside it and its parameters as sliders and dropdowns, so both draw with the same code.
 The whole route, from a design in 3D Builds to a MakerWorld listing, is in docs/publish-a-customiser.md."""
-import argparse, collections, fractions, os, pathlib, re, struct, subprocess, sys, tempfile, time
+import argparse, collections, fractions, itertools, os, pathlib, re, struct, subprocess, sys, tempfile, time
 
 here = pathlib.Path(__file__).resolve().parent; repo = here.parent
 MM = {"mm": 1, "cm": 10, "m": 1000, "inch": 25.4, "ft": 304.8}
@@ -115,16 +115,40 @@ def box(stl):
     return tuple(round(max(axis) - min(axis), 2) for axis in zip(*points))
 
 
+def check_cases(sliders):
+    """Defaults, each end or choice, and pairs of slider ends, then all ends together."""
+    cases = [("as it starts", {})] + [(f"{p.name} = {g(v)}", {p.name: v}) for p in sliders for v in (sorted(p.choices) if p.choices else (p.low, p.high))]
+    # Two ends can clash even when each works on its own. Don't draw a pair again
+    # if one end is already the default, or both ends were tested together before.
+    defaults = {p.name: p.value for p in sliders}
+    key = lambda values: tuple(sorted((n, v) for n, v in values.items() if v != defaults[n]))
+    seen = {key(values) for _, values in cases}
+    together = [(f"every slider at its {end}", {p.name: getattr(p, field) for p in sliders}) for end, field in (("lowest", "low"), ("highest", "high"))] if len(sliders) > 1 else []
+    seen.update(key(values) for _, values in together)
+    for p, q in itertools.combinations(sliders, 2):
+        for a, b in itertools.product((p.low, p.high), (q.low, q.high)):
+            values = {p.name: a, q.name: b}
+            if key(values) in seen: continue
+            seen.add(key(values))
+            cases.append((f"{p.name} = {g(a)}, {q.name} = {g(b)}", values))
+    return cases + together
+
+
+def render_problem(output):
+    """OpenSCAD can report an error and still write an STL and return zero."""
+    m = re.search(r"^ERROR:[ \t]*(.*)$", output, re.M)
+    return (m[1].strip() or "unspecified error") if m else None
+
+
 def check(text, scad, sliders):
-    """Draws the part as it starts, then with each slider at both ends and each choice in turn. With PD_KERNEL set, compares each with 3D Builds."""
+    """Draws the check cases. With PD_KERNEL set, compares each with 3D Builds."""
     if not (repo / "test/node_modules").exists(): sys.exit("Run test/setup.sh once, then --check works.")
     kernel = bool(os.environ.get("PD_KERNEL"))
     if kernel:
         argv, sys.argv = sys.argv, ["scoreboard.py", "none"]; sys.path.insert(0, str(repo / "test"))
         import numpy as np, scoreboard as sb
         sys.argv = argv
-    cases = [("as it starts", {})] + [(f"{p.name} = {g(v)}", {p.name: v}) for p in sliders for v in (sorted(p.choices) if p.choices else (p.low, p.high))]
-    if len(sliders) > 1: cases += [(f"every slider at its {end}", {p.name: getattr(p, field) for p in sliders}) for end, field in (("lowest", "low"), ("highest", "high"))]
+    cases = check_cases(sliders)
     count = collections.Counter(); slowest = 0
     for label, values in cases:
         tmp = pathlib.Path(tempfile.mkdtemp()); (tmp / "part.part.txt").write_text(set_params(text, values)); src = set_sliders(scad, values)
@@ -139,10 +163,15 @@ def check(text, scad, sliders):
         turns = [None] + ([i / 10 + 0.03 for i in range(10)] if kernel and "thread(" in text else [])
         for turn in turns:
             (tmp / "c.scad").write_text(src if turn is None else src.replace("THREAD_TURN = undef;", f"THREAD_TURN = {turn};", 1)); t = time.time()
+            (tmp / "o.stl").unlink(missing_ok=True)
             r = subprocess.run(["node", str(repo / "test/run.mjs"), "-", str(tmp / "o.stl")], capture_output=True, text=True, env=dict(os.environ, PD_SCAD=str(tmp / "c.scad")))
-            if turn is None: seconds = time.time() - t; out = r.stdout + r.stderr
+            if turn is None: seconds = time.time() - t
+            out = r.stdout + r.stderr
+            problem = render_problem(out)
             plate = re.findall(r'PARTDOWN ERROR ([^"\n]*)', out); notes = re.findall(r'PARTDOWN WARNING ([^"\n]*)', out); good, how = True, ""
             if plate: good, how = False, "error plate: " + plate[0]
+            elif problem: good, how = False, "OpenSCAD error: " + problem
+            elif r.returncode != 0: good, how = False, "renderer failed: " + out[-200:]
             elif not (tmp / "o.stl").exists(): good, how = False, "nothing drawn"
             elif kernel:
                 v, w = sb.stl(tmp / "o.stl"), sb.stl(ref); a, b = sb.dist(sb.sample(v), w), sb.dist(sb.sample(w), v)
@@ -154,14 +183,14 @@ def check(text, scad, sliders):
         print(f"  {'ok  ' if good else 'BAD '}  {label}: {how}" + "".join(f"\n        note: {n[:150]}" for n in notes[:3]), flush=True)
     narrow = count["NARROW THE RANGE"]
     print(f"{count['ok']} of {len(cases)} " + ("match 3D Builds" if kernel else "draw") + (f", {narrow} need{'s' if narrow == 1 else ''} a narrower range" if narrow else "") + f". The slowest took {slowest:.0f} s.")
-    return not (count["bad"] or narrow)
+    return not (count["bad"] or narrow or count["CLASH"])
 
 
 def main():
     p = argparse.ArgumentParser(description="Turn a 3D Builds part into a MakerWorld customiser with a slider or a dropdown for each parameter.", epilog="The whole route is in docs/publish-a-customiser.md.")
     p.add_argument("part", type=pathlib.Path, help="the part's text, a .part.txt file"); p.add_argument("out", type=pathlib.Path, help="the customiser to write, a .scad file")
     p.add_argument("--title", help="first line of the file (default: the part's name)"); p.add_argument("--by", help="your name, for the credit line"); p.add_argument("--licence", "--license", help='your licence, such as "CC BY 4.0"')
-    p.add_argument("--check", action="store_true", help="draw it at both ends of every slider"); p.add_argument("--hide-notes", action="store_true", help="don't show a CHECK note beside the part, once you're happy with how it is drawn")
+    p.add_argument("--check", action="store_true", help="draw it at both ends of every slider and pairs of ends together"); p.add_argument("--hide-notes", action="store_true", help="don't show a CHECK note beside the part, once you're happy with how it is drawn")
     p.add_argument("--reader", type=pathlib.Path, default=here / "PartdownReader.scad", help=argparse.SUPPRESS)
     a = p.parse_args(); text = a.part.read_text(); scad, sliders, fixed = convert(text, a.title, a.by, a.licence, a.hide_notes, a.reader); a.out.write_text(scad)
     print(f"{a.out}: {len(sliders)} parameter{'' if len(sliders) == 1 else 's'} to change" + (": " + ", ".join(s.name + (" (dropdown)" if s.choices else "") for s in sliders) if sliders else ""))
