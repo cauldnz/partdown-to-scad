@@ -678,12 +678,16 @@ function mkshell(name, a, recs) = let(w = nv(a, "wall"), on = na(a, "open"), n =
   : let(wall = function(e) let(k = [for (x = X) if (x[0] == e) x[1]]) len(k) > 0 ? k[0] : w, z0 = isin(-1, E) ? lo - EPS : lo + wall(-1), z1 = isin(1, E) ? hi + EPS : hi - wall(1),
         // a rounded edge at a closed end is followed on the inside
         rims = n > 1 ? [] : [for (m = r[6]) let(e = m[1] * (r[3][3] * ax)) if (!isin(e, E)) let(q = m[2] == 1 ? m[3] - w : m[3] - 0.5858 * w) if (q > 0.01) [e < 0 ? z0 : z1, m[1], m[2], q, 1]],
-        fr = r[3], soft = idn(na(a, "inside")) == "round", one = n > 1 || isin(-1, E) == isin(1, E) ? 0 : isin(1, E) ? -1 : 1)
+        fr = r[3], round = idn(na(a, "inside")) == "round", bent = !round && len([for (q = recs) if (bentin(q)) 1]) > 0, soft = round || bent, one = n > 1 || isin(-1, E) == isin(1, E) ? 0 : isin(1, E) ? -1 : 1)
     (len(rims) > 0 && (len(strips) > 0 || len([for (x = X) if (abs(x[1] - w) > 1e-6) 1]) > 0)) ? fail(name, "shell except: or an open side beside a rounded edge")
     : len([for (q = recs) for (m = q[6]) if (isin(m[1] * (q[3][3] * ax), E)) 1]) > 0 ? fail(name, "shell with a rounded edge round an open end: round that edge after the shell")
     : z1 - z0 < 0.01 ? fail(name, "shell leaves no room inside")
     : [[for (i = [0 : n - 1]) let(a0 = i == 0 ? z0 : T[i][0] + w, b0 = i == n - 1 ? z1 : T[i][1] - w) if (b0 > a0) upd(rec(i == 0 ? name : str(name, "#", i), "cut", ["in", T[i][2][2], w, strips, soft], fr, a0, b0, ["shell", one, w], undef), 6, rims),
-        for (i = [0 : 1 : n - 2]) rec(str(name, "#n", i), "cut", ["both", ["in", T[i][2][2], w, [], soft], ["in", T[i + 1][2][2], w, [], soft]], fr, max(z0, T[i][1] - w) - 0.001, min(z1, T[i + 1][0] + w) + 0.001, ["shell", 0, w], undef)], [], []];
+        for (i = [0 : 1 : n - 2]) rec(str(name, "#n", i), "cut", ["both", ["in", T[i][2][2], w, [], soft], ["in", T[i + 1][2][2], w, [], soft]], fr, max(z0, T[i][1] - w) - 0.001, min(z1, T[i + 1][0] + w) + 0.001, ["shell", 0, w], undef)],
+      bent ? [str(name, ": behind an inside corner beside a curve the hollow is round here, and may be sharp in 3D Builds. Add inside: round to the shell for the same shape in both")] : [], []];
+// has it an inside corner where one of the two sides is a curve? The kernel makes the hollow sharp behind it, or round where that doesn't build
+function bentin(r) = let(L = loops_of(r)) is_undef(L) || len([for (P = L) let(n = len(P), V = corners(P), curve = function(k, on, next) !V[k][2] && abs(V[k][0]) > 1e-3 && V[on][1] < 1.5 * V[next][1])
+  for (i = [0 : n - 1]) if (V[i][2] && V[i][0] < 0 && (curve((i + 1) % n, i, (i + 1) % n) || curve((i + n - 1) % n, (i + n - 1) % n, (i + n - 2) % n))) 1]) > 0;
 // the way out through each open side: from the inside of the wall to beyond the face. Beside a sharp corner it is as wide as the hollow, beside a curve as wide as the face
 function openstrips(r, sides, w) = let(L = loops_of(r)) is_undef(L) ? undef : let(
     G = [for (P = L) let(n = len(P)) [for (i = [0 : n - 1]) let(f = segface(r, P[i], P[(i + 1) % n])) len([for (g = sides) if (f[2] * g[3] > 0.9999 && abs((fromsk(r[3], P[i], 0) - g[0]) * g[3]) < 0.01) 1]) > 0]],
