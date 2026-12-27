@@ -946,10 +946,13 @@ function edgein(M, x, n1, n2) = let(a = NIP * n1, b = NIP * n2) !solidat(M, x - 
 // the line from a to b in pieces [from, to, is the edge there], as parts of its length. It is tried on both sides of every place where the
 // box of a shape begins or ends, so a narrow slot isn't missed, and at least every 2 mm.
 function pieces(M, a, b, n1, n2, inner = false, own) = let(d = b - a, L = norm(d), k = ceil(L / 2),
-    T = uniq(qs(concat([0, 1], [for (i = [1 : 1 : k - 1]) i / k], [for (m = M) if (is_undef(own) || m[2] != own[0]) let(f = m[0][3], u = [d * f[1], d * f[2], d * f[3]], o = [(a - f[0]) * f[1], (a - f[0]) * f[2], (a - f[0]) * f[3]])
-      each concat([for (z = [m[0][4], m[0][5]]) if (abs(u[2]) > 1e-6 * L) (z - o[2]) / u[2]], [for (q = m[1][1]) for (e = q) for (j = [0, 1]) if (abs(u[j]) > 1e-6 * L) (e[j] - o[j]) / u[j]])]))),
-    V = [for (t = T) if (t >= 0 && t <= 1) t])
-  [for (i = [0 : 1 : len(V) - 2]) if ((V[i + 1] - V[i]) * L > min(0.01, L / 2)) [V[i], V[i + 1], let(x = a + d * (V[i] + V[i + 1]) / 2) inner ? edgein(M, x, n1, n2) : edgeat(M, x, n1, n2, own)]];
+    T = concat([0, 1], [for (i = [1 : 1 : k - 1]) i / k], [for (m = M) if (is_undef(own) || m[2] != own[0]) let(f = m[0][3], u = [d * f[1], d * f[2], d * f[3]], o = [(a - f[0]) * f[1], (a - f[0]) * f[2], (a - f[0]) * f[3]])
+      each concat([for (z = [m[0][4], m[0][5]]) if (abs(u[2]) > 1e-6 * L) (z - o[2]) / u[2]], [for (q = m[1][1]) for (e = q) for (j = [0, 1]) if (abs(u[j]) > 1e-6 * L) (e[j] - o[j]) / u[j]])]),
+    V = spaced(qs([for (t = T) if (t >= 0 && t <= 1) t]), min(0.01, L / 2) / L))
+  [for (i = [0 : 1 : len(V) - 2]) [V[i], V[i + 1], let(x = a + d * (V[i] + V[i + 1]) / 2) inner ? edgein(M, x, n1, n2) : edgeat(M, x, n1, n2, own)]];
+// without the numbers that are closer than d to the one before, but always with the last one
+function spaced(V, d, i = 1, acc = undef) = let(A = is_undef(acc) ? [V[0]] : acc, n = len(A)) i >= len(V) ? A
+  : V[i] - A[n - 1] > d ? spaced(V, d, i + 1, concat(A, [V[i]])) : i == len(V) - 1 && n > 1 ? concat([for (j = [0 : 1 : n - 2]) A[j]], [V[i]]) : spaced(V, d, i + 1, A);
 // one number for each stretch of edge without a break, 0 where there is none. G: [is it there, does it start at a sharp corner]
 function stretches(G, i = 0, k = 0, acc = []) = i >= len(G) ? acc : let(new = G[i][0] && (i == 0 || !G[i - 1][0] || G[i][1]), n = new ? k + 1 : k) stretches(G, i + 1, n, concat(acc, [G[i][0] ? n : 0]));
 // the records in M with an outline in that plane that runs smoothly on from this one: the kernel goes on along it
@@ -1321,7 +1324,7 @@ module slice_of_others(i, z) { f = R[i][3]; m = mat(f); o = f[0];
 module bodyi(i) { if (len(BUR[i]) == 0) body(RD[i]);
   else { at = function(m) m[2] < 3 ? m[0] - m[1] * 0.02 : undef;   // each end on its own: the other one may be free
     intersection() { body(upd(RD[i], 6, [for (m = RD[i][6]) if (!isin(at(m), BUR[i])) m]));
-      for (z = uniq(qs(BUR[i]))) body(upd(upd(RD[i], 6, [for (m = RD[i][6]) if (at(m) == z) m]), 2, ["un", R[i][2], i, z])); } } }
+      intersection_for (z = uniq(qs(BUR[i]))) body(upd(upd(RD[i], 6, [for (m = RD[i][6]) if (at(m) == z) m]), 2, ["un", R[i][2], i, z])); } } }
 module body(r) {
   if (r[1] == "addv") vnfs(r); else
   if (r[1] == "add") { if (len(r[11]) > 0) difference() { slabs(r, -1); for (w = r[11]) wedge(w); } else slabs(r, -1); }
