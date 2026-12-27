@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- New: a page on how 3D Builds works, what Partdown is, and where Anthropic's own pages are ([docs/how-3d-builds-works.md](docs/how-3d-builds-works.md), #27).
 - New: a guide from a 3D Builds design to a MakerWorld customiser ([docs/publish-a-customiser.md](docs/publish-a-customiser.md)), and a skill that lets Claude do the conversion.
 - New: a parameter that is a choice, such as `"Shape of the pegs: 0 round, 1 six-sided, 2 square"`, becomes a dropdown (#25).
 - New: an example with a count, an angle, a choice and a yes or no (`examples/peg_rail.part.txt`).

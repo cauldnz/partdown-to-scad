@@ -13,6 +13,14 @@ There are two ways to use it:
 1. **[Publish your design as a customiser](#publish-your-design-as-a-customiser).** People get sliders and dropdowns.
 2. **[Print a part straight from Claude](#print-a-part-straight-from-claude).** Nothing to install, and it works from your phone.
 
+## New to 3D Builds?
+
+3D Builds is part of Claude. You describe an object, and Claude designs it as a 3D model you can change, try out and print. Underneath, the design is a short list of steps in a text language called Partdown:
+
+![The peg rail in four steps: the board, its edge softened, one peg, and copies of the peg along the board](docs/images/partdown-steps.png)
+
+This project reads that text and rebuilds the part in OpenSCAD, which is what MakerWorld's customiser runs. **[How 3D Builds works](docs/how-3d-builds-works.md)** explains the rest. Anthropic's help page is [Get started with Claude 3D Builds](https://support.claude.com/en/articles/19151300-get-started-with-claude-3d-builds).
+
 ## Publish your design as a customiser
 
 ### 1. Design it with Claude
@@ -74,7 +82,7 @@ Two skills tell Claude how to use this project. Add either one to Claude, or poi
 
 ## Running it yourself
 
-Partdown is the text language that 3D Builds writes its parts in. `src/PartdownReader.scad` reads it and draws the part, and `src/partdown2scad.py` wraps the two into a customiser.
+`src/PartdownReader.scad` reads the Partdown and draws the part, and `src/partdown2scad.py` puts a part and the reader together into a customiser.
 
 The converter needs Python 3.10 or later. To open its files on your own computer you need OpenSCAD 2026 or a recent nightly build, started with `--enable=roof`, and [BOSL2](https://github.com/BelfrySCAD/BOSL2) 2.0.716. MakerWorld already has both.
 

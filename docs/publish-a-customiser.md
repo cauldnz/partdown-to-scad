@@ -1,6 +1,6 @@
 # From a 3D Builds design to a MakerWorld customiser
 
-You design a part with Claude in 3D Builds. This turns it into a customiser that anyone can open on MakerWorld, change and print. You don't write any OpenSCAD.
+You design a part with Claude in 3D Builds. This turns it into a customiser that anyone can open on MakerWorld, change and print. You don't write any OpenSCAD. New to 3D Builds? Start with [how it works](how-3d-builds-works.md).
 
 ![The peg rail on MakerWorld, with sliders for the number of pegs, their spacing, tilt and length, and dropdowns for their shape and the screw holes](images/makerworld-peg-rail.png)
 
