@@ -1147,7 +1147,7 @@ function deep(a, b, s) = len([for (j = [0 : 2]) if (min(a[1][j], b[1][j]) - max(
 function boxmeet(a, b, g = 0.01) = is_undef(a) || is_undef(b) || len([for (j = [0 : 2]) if (!is_undef(a[0][j]) && !is_undef(b[0][j]) && (a[0][j] > b[1][j] + g || b[0][j] > a[1][j] + g)) 1]) == 0;
 // whole rims: flat faces A (frames FA) against all the sides of B, or against everything when B is undef
 function edgerim(name, kind, s, A, FA, B, flags, recs, i = 0) = i >= len(A) ? recs
-  : let(ff = FA[i], a = recs[recidx(A[i][0], recs)], own = A[i][1] == "floor", bn = is_undef(B) ? undef : [for (r = B) r[0]],
+  : let(ff = FA[i], a = recs[recidx(A[i][0], recs)], own = A[i][1] == "floor" || (A[i][1] == "start" && len(a[9]) > 0 && a[9][0] == "shell"), bn = is_undef(B) ? undef : [for (r = B) r[0]],
       trims = [for (j = [recidx(A[i][0], recs) + 1 : 1 : len(recs) - 1]) if (isin(recs[j][1], ["keep", "revkeep"]) || (recs[j][1] == "half" && abs(recs[j][3][3] * ff[3]) < 0.99)) 1],
       done = [for (r = recs) rimon(name, kind, s, r, a, ff, own, is_undef(bn) ? undef : isin(r[0], bn) || isin(r[0], [for (n = bn) str(n, "#cs")]), is_undef(bn) ? "" : [for (q = B) if (q[0] == r[0]) q[1]][0], flags)],
       no = [for (d = done) if (is_string(d)) d], hit = [for (j = [0 : 1 : len(recs) - 1]) if (is_list(done[j])) recs[j][0]],
