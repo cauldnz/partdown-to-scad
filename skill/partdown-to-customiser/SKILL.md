@@ -41,11 +41,13 @@ Ask the user for the name and the licence if you don't have them.
 - `BAD`: rewrite the step it names, using `docs/supported.md`.
 - `note:` something is drawn differently from 3D Builds. Rewrite the step. Use `--hide-notes` only when the user has seen the difference and is happy.
 - `NARROW THE RANGE`: 3D Builds can't build that size. Bring that end in.
+- `CLASH`: two ends don't work together. Narrow one if people are likely to go there, or limit it with `min` or `max` in a `let`.
+- `NOT ONE PART`: the text needs another file. Put its sizes in as `param`s.
 - Compare the size on the first line with the part in 3D Builds: they agree within 0.1 mm.
 
 Without `PD_KERNEL` the check shows that every size draws, not that it matches. So build the part in 3D Builds at both ends of each slider as well, or set `PD_KERNEL` as in `docs/testing.md` and the check does it for you.
 
-Don't hand over a file until every line says `ok`.
+Don't hand over a file while any line says `BAD`, `NARROW THE RANGE` or `NOT ONE PART`.
 
 ## 4. Hand it over
 

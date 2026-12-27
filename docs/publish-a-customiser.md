@@ -96,8 +96,10 @@ It draws the part as designed, at both ends of each slider, and with every slide
 | `note: ... rounded edge left sharp` | Ask Claude to round that edge another way. If you're happy with it sharp, add `--hide-notes` |
 | A size that looks wrong | Narrow that slider's range |
 | `NARROW THE RANGE` | 3D Builds can't build that size. Bring that end in |
+| `CLASH` | Those ends don't work together. Narrow one of them if people are likely to go there |
+| `NOT ONE PART` | The text can't be built alone, often because it uses another file. Ask Claude to put everything in one part |
 
-Move each slider to both ends in 3D Builds too, and look at the part. To have `--check` compare every size with 3D Builds for you, set `PD_KERNEL` as in [testing.md](testing.md).
+Move each slider to both ends in 3D Builds too, and look at the part. To have `--check` compare every size with 3D Builds for you, set `PD_KERNEL` as in [testing.md](testing.md). The last three lines of the table come from that.
 
 ## 4. Try it on MakerWorld
 
