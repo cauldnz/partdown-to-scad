@@ -1,35 +1,63 @@
 # partdown-to-scad
 
-Design a part with Claude, then publish it as a MakerWorld customiser with a slider for every size.
+Design a part with Claude, then publish it as a MakerWorld customiser.
 
-Partdown is the text language that Claude's 3D Builds writes its parts in. This project reads that text and draws the part in OpenSCAD, so it runs in MakerWorld's Parametric Model Maker. There are two ways to use it:
+You describe what you want, and Claude designs it in 3D Builds. This project turns that design into an OpenSCAD customiser, so anyone can change it and print it on MakerWorld: how many pegs, what angle, which shape, with or without screw holes.
 
-1. [Turn a part into a customiser](#1-turn-a-part-into-a-customiser) with sliders, and publish it.
-2. [Paste a part and print it](#2-paste-a-part-and-print-it), from your phone if you like.
+| Designed with Claude | Changed by anyone on MakerWorld |
+| --- | --- |
+| ![A peg rail in Claude's 3D Builds](docs/images/claude-peg-rail.png) | ![The same peg rail on MakerWorld, now with five long round pegs](docs/images/makerworld-peg-rail-changed.png) |
 
-## 1. Turn a part into a customiser
+There are two ways to use it:
 
-![A box designed in 3D Builds, open in MakerWorld's Parametric Model Maker with a slider for each size](docs/images/box-customiser.png)
+1. **[Publish your design as a customiser](#publish-your-design-as-a-customiser).** People get sliders and dropdowns.
+2. **[Print a part straight from Claude](#print-a-part-straight-from-claude).** Nothing to install, and it works from your phone.
 
-In the chat where you designed the part, ask Claude:
+## Publish your design as a customiser
+
+### 1. Design it with Claude
+
+Ask Claude for a part in 3D Builds, and say what people should be able to change. For the peg rail:
+
+> Design a wall rail with pegs for coats, to 3D print. Let people choose how many pegs, how far apart, how long, how far they tip up, and whether they're round, six-sided or square. Screw holes should be optional.
+
+![Claude's answer beside the peg rail in 3D Builds](docs/images/claude-chat.png)
+
+Each of those is a parameter. Change them in 3D Builds to see that they work: open **Parts** and click the part's name.
+
+![The peg rail's parameters in 3D Builds](docs/images/claude-parameters.png)
+
+**Try it** puts the part to work before you print anything.
+
+![A coat on the peg rail in 3D Builds, and a hand about to hang up a bag](docs/images/claude-try-it.jpg)
+
+### 2. Ask Claude to convert it
+
+In the same chat:
 
 > Turn this part into a MakerWorld customiser with github.com/cauldnz/partdown-to-scad. Follow skill/partdown-to-customiser/SKILL.md in that repo.
 
-Or run it yourself:
+Claude checks both ends of every slider and every choice, and gives you one `.scad` file. To run it yourself:
 
 ```
-python3 src/partdown2scad.py examples/box_with_lid.part.txt box.scad --title "Box with a lid" --by "Your name" --licence "CC BY 4.0" --check
+python3 src/partdown2scad.py examples/peg_rail.part.txt peg_rail.scad --title "Peg rail" --by "Your name" --licence "CC BY 4.0" --check
 ```
 
-You get one `.scad` file with a slider for each `param` that has a range. Upload it to MakerWorld as a parametric model. People who open it see your sizes and nothing else: there is no text to paste. `--check` draws both ends of every slider first, so you know they all work.
+### 3. Upload it to MakerWorld
 
-**[The full guide](docs/publish-a-customiser.md)** goes from designing a part with good sliders to publishing it.
+Counts, lengths and angles are sliders. Choices are dropdowns. Nobody sees any code.
 
-## 2. Paste a part and print it
+![The peg rail on MakerWorld, with sliders and dropdowns](docs/images/makerworld-peg-rail.png)
 
-`src/PartdownReader.scad` is a customiser with a text box. Paste a part from Claude, press Generate, and print it. A second box changes sizes without editing the text: `width = 60 mm, thick = 4 mm`.
+**[The full guide](docs/publish-a-customiser.md)** covers what makes a good parameter, checking the result, print settings and publishing.
 
-If the reader meets something it can't draw, it draws a plate that names it. If it leaves an edge sharp, it says so in a note beside the part. Send Claude a screenshot of either one and it rewrites the part. Found a part that comes out wrong? [Open an issue](../../issues/new/choose).
+## Print a part straight from Claude
+
+Open **[Partdown Reader on MakerWorld](https://makerworld.com/en/models/3919636)** and press **Customize**. Ask Claude for your part as Partdown text, paste it in, and press **Generate**. Then print it, from the website or the Bambu Handy app.
+
+![A part pasted into Partdown Reader on MakerWorld](docs/images/makerworld-reader.png)
+
+If it can't draw something, it says what. Send Claude a screenshot and it rewrites the part. Found one that comes out wrong? [Open an issue](../../issues/new/choose).
 
 ## What it can draw
 
@@ -37,14 +65,16 @@ Extrudes, cuts, revolves, holes, lofts, sweeps, tubes, threads, gears, splines, 
 
 On 387 test parts, 364 (94%) match 3D Builds and the other 23 get a plate or a note. [docs/testing.md](docs/testing.md) has the details.
 
-## Asking Claude for parts that work
+## Skills for Claude
 
 Two skills tell Claude how to use this project. Add either one to Claude, or point Claude at the file.
 
-- `skill/partdown-to-customiser/SKILL.md`: turn a part into a customiser with sliders.
+- `skill/partdown-to-customiser/SKILL.md`: turn a part into a customiser.
 - `skill/partdown-reader/SKILL.md`: write a part that the reader can draw, and fix one that gets a plate or a note.
 
 ## Running it yourself
+
+Partdown is the text language that 3D Builds writes its parts in. `src/PartdownReader.scad` reads it and draws the part, and `src/partdown2scad.py` wraps the two into a customiser.
 
 The converter needs Python 3.10 or later. To open its files on your own computer you need OpenSCAD 2026 or a recent nightly build, started with `--enable=roof`, and [BOSL2](https://github.com/BelfrySCAD/BOSL2) 2.0.716. MakerWorld already has both.
 

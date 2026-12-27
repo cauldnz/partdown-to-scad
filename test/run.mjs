@@ -1,16 +1,16 @@
 // Run PartdownReader.scad on one Partdown file the way MakerWorld's website delivers it (line breaks become spaces).
-// node run.mjs part.txt out.stl ["sizes text"] [--keep-breaks]
+// node run.mjs part.txt out.stl ["parameters text"] [--keep-breaks]
 import { createOpenSCAD } from "openscad-wasm-prebuilt";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 const here = path.dirname(fileURLToPath(import.meta.url));
-const [, , partFile, outFile, sizes = "", flag] = process.argv;
+const [, , partFile, outFile, params = "", flag] = process.argv;
 const esc = (t) => '"' + t.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\n/g, "\\n").replace(/\t/g, "\\t") + '"';
 let text = partFile === "-" ? "" : fs.readFileSync(partFile, "utf8");
 if (flag !== "--keep-breaks") text = text.replace(/\r?\n/g, " ");
 const src = fs.readFileSync(process.env.PD_SCAD || path.join(here, "..", "src", "PartdownReader.scad"), "utf8")
-  .replace('partdown = "";', "partdown = " + esc(text) + ";").replace('sizes = "";', "sizes = " + esc(sizes) + ";").replace('show = "";', 'show = "part";');
+  .replace('partdown = "";', "partdown = " + esc(text) + ";").replace('parameters = "";', "parameters = " + esc(params) + ";").replace('show = "";', 'show = "part";');
 const out = [];
 const os = await createOpenSCAD({ print: (x) => out.push(x), printErr: (x) => out.push(x) });
 const inst = os.getInstance();

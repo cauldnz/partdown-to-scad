@@ -7,11 +7,11 @@ part "Box with a lid" {
   param wall: length = 2.4 mm in 2 mm..4 mm "Wall thickness"
   param lid: length = 12 mm in 8 mm..30 mm "Height of the lid"
   param gap: length = 0.2 mm in 0.1 mm..0.4 mm "Gap where the lid fits: more is looser"
-  param half: count = 0 in 0..1 "0 for the box, 1 for the lid"
+  param piece: count = 0 in 0..1 "Which piece: 0 box, 1 lid"
   sketch plan on xy { outline = rect(width, depth, corner: 8 mm) }
   body = extrude(plan, height)
   hollow = shell(wall: wall)
-  seam = split(by: xy(height - lid), half: half)
-  tongue = lip(seam.floor, along: hollow, width: wall / 2 - gap / 2, height: [3 mm, 0 mm][half])
-  groove = lip(seam.floor, along: hollow, width: wall / 2 + gap / 2, height: [0 mm, -3.4 mm][half])
+  seam = split(by: xy(height - lid), half: piece)
+  tongue = lip(seam.floor, along: hollow, width: wall / 2 - gap / 2, height: [3 mm, 0 mm][piece])
+  groove = lip(seam.floor, along: hollow, width: wall / 2 + gap / 2, height: [0 mm, -3.4 mm][piece])
 }

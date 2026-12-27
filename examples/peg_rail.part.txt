@@ -1,0 +1,31 @@
+partdown 3
+part "Peg rail" {
+  material "PETG"
+  color "#3f8f8a"
+  made by print(walls: 4, infill: 30)
+
+  param pegs: count = 4 in 2..5 "Number of pegs"
+  param spacing = 40 mm in 25..45 mm "Distance between pegs"
+  param tilt = 10 deg in 0..25 deg "How far the pegs tip up"
+  param reach = 35 mm in 20..60 mm "Length of a peg"
+  param shape: count = 1 in 0..2 "Shape of the pegs: 0 round, 1 six-sided, 2 square"
+  param screw_holes: count = 1 in 0..1 "Screw holes: 0 no, 1 yes"
+
+  let board = pegs * spacing
+  let sides = [48, 6, 4][shape]
+  // Two screws, midway between pegs. Without them the circles sit clear of the board and cut nothing
+  let screw_x = (pegs / 2 - 1) * spacing
+  let screw_y = [60 mm, 0 mm][screw_holes]
+
+  // The board, lying on its back as it prints
+  sketch face on xy { outline = rect(board, 36 mm, corner: 17 mm) - circle(d: 5 mm, center: [-screw_x, screw_y]) - circle(d: 5 mm, center: [screw_x, screw_y]) }
+  back = extrude(face, 8 mm)
+  back_soft = fillet(edges(back.top, back.sides), 2 mm)
+
+  // One peg, tipped toward the top of the board, and its copies along the board
+  frame root = place(origin: [-(pegs - 1) * spacing / 2, 0, 8 mm], z: [0, sin(tilt), cos(tilt)], x: [1, 0, 0])
+  sketch peg_end on root { o = ngon(sides, d: 12 mm) }
+  peg = extrude(peg_end, reach, from: -5 mm)
+  peg_soft = fillet(edges(peg.end, peg.sides), 1.5 mm)
+  row = repeat(peg + peg_soft, count: pegs, by: [spacing, 0, 0])
+}

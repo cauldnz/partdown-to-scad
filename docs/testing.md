@@ -21,7 +21,7 @@ To add a part, put it in `test/parts` and run `python3 test/check.py --record it
 
 ## After changing the converter: `test/convert.py`
 
-It checks which sliders `src/partdown2scad.py` makes, and that the customiser draws the same solid as the reader. GitHub runs it on every pull request.
+It checks which sliders and dropdowns `src/partdown2scad.py` makes, and that the customiser draws the same solid as the reader. GitHub runs it on every pull request.
 
 ## After changing how edges are rounded: `test/fuzz.py`
 
