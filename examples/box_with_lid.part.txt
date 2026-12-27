@@ -1,0 +1,17 @@
+partdown 3
+part "Box with a lid" {
+  material "PETG"
+  param width: length = 70 mm in 30 mm..200 mm
+  param depth: length = 50 mm in 30 mm..200 mm
+  param height: length = 40 mm in 20 mm..150 mm
+  param wall: length = 2.4 mm in 2 mm..4 mm
+  param lid: length = 12 mm in 8 mm..40 mm
+  param gap: length = 0.2 mm in 0.1 mm..0.4 mm
+  param half: count = 0 in 0..1
+  sketch plan on xy { outline = rect(width, depth, corner: 8 mm) }
+  body = extrude(plan, height)
+  hollow = shell(wall: wall)
+  seam = split(by: xy(height - lid), half: half)
+  tongue = lip(seam.floor, along: hollow, width: wall / 2 - gap / 2, height: [3 mm, 0 mm][half])
+  groove = lip(seam.floor, along: hollow, width: wall / 2 + gap / 2, height: [0 mm, -3.4 mm][half])
+}

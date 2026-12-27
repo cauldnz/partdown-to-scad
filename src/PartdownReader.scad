@@ -1294,11 +1294,11 @@ WARN = concat(FS[3],
   TEXTS > 0 ? ["Lettering without font: is drawn in bold print here, not as a thin line. Ask for font: sans, bold, serif or mono."] : [],
   (is_num(VERSION) && VERSION != 3 && VERSION != 2) ? [str("Written for Partdown 2 and 3. This says ", VERSION, ".")] : []);
 // The loop back to the AI: the plate carries a request the user can screenshot and send to whoever wrote the part.
-CAN = ["It can draw: rect circle ellipse slot polygon ngon", "gear, path (line, arc, spline), stroke, text with font:,", "joined with + - &; extrude, cut, revolve, hole, rib,", "loft, sweep, tube, thread, shell of one extrude,", "and mirror, repeat or spin of those;", "fillet or chamfer where a flat end meets the sides.", "One part, no assembly. Keep the shape and sizes", "and tell me what you had to change."];
+CAN = ["It can draw: rect circle ellipse slot polygon ngon", "gear, path (line, arc, spline), stroke, text with font:,", "joined with + - &; extrude, cut, revolve, hole, rib,", "loft, sweep, tube, thread, shell, lip, split,", "and mirror, repeat or spin of features;", "fillet or chamfer where a flat end meets the sides.", "One part, no assembly. Keep the shape and sizes", "and tell me what you had to change."];
 PNAME = is_undef(NAME) ? "this part" : str("\"", NAME, "\"");
 ASK_ERR = concat(wrap1(str("Rewrite ", PNAME, " so the Partdown Reader on MakerWorld can draw it. It could not read:"), 46), [for (e = ERR) each wrap1(str("- ", e), 46)], CAN);
 FIXABLE = len(FS[3]) > 0;   // only notes about the shape itself; the font and comment notes have nothing to rewrite
-ASK_WARN = concat(wrap1(str("Rewrite ", PNAME, " so the Partdown Reader on MakerWorld draws it exactly. It left these as they are:"), 60), [for (w = FS[3]) each wrap1(str("- ", w), 60)], ["Round the sketch corners instead (rect r, round),", "or put the fillet where a flat end meets the sides."]);
+ASK_WARN = concat(wrap1(str("Rewrite ", PNAME, " so the Partdown Reader on MakerWorld draws it exactly. It left these as they are:"), 60), [for (w = FS[3]) each wrap1(str("- ", w), 60)], ["Round the sketch corners instead (corner:, round),", "put the fillet where a flat end meets the sides,", "and put edges that meet in one fillet."]);
 for (e = ERR) echo(str("PARTDOWN ERROR ", e));
 if (len(ERR) > 0) for (l = ASK_ERR) echo(str("PARTDOWN ASK ", l));
 if (len(ERR) == 0 && FIXABLE) for (l = ASK_WARN) echo(str("PARTDOWN ASK ", l));
