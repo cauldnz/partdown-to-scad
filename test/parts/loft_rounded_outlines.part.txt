@@ -1,0 +1,7 @@
+partdown 3
+part "mixed" {
+  sketch a on xy(0) { o = round(rect(40 mm, 30 mm), 6 mm) }
+  sketch b on xy(20 mm) { o = rect(30 mm, 20 mm, corner: 2 mm) }
+  sketch c on xy(34 mm) { o = move(round(turn(rect(20 mm, 20 mm), 20 deg), 4 mm), by: [2 mm, 0]) }
+  body = loft([a, b, c])
+}

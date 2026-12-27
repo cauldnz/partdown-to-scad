@@ -1,0 +1,10 @@
+partdown 3
+part "named_values" {
+  sketch s on xy { o = rect(w: 40 mm, h: 30 mm, corner: 4 mm) - move(s: ngon(sides: 6, across: 8 mm), by: [10 mm, 0]) }
+  b = extrude(sketch: s, height: 10 mm)
+  rim = fillet(edges: edges(b.top, b.sides), r: 1 mm)
+  h = hole(face: b.top, at: [-10 mm, 0], d: 5 mm, depth: 6 mm)
+  sketch p on xy(10 mm) { o = polygon(points: [[-3 mm, -12 mm], [3 mm, -12 mm], [0, -8 mm]]) + round(s: rect(w: 8 mm, h: 4 mm, center: [0, 8 mm]), r: 1 mm) }
+  up = extrude(sketch: p, height: 3 mm)
+  c = chamfer(edges: edges(b.bottom, b.sides), d: 1 mm)
+}

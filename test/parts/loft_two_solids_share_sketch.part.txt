@@ -1,0 +1,8 @@
+partdown 3
+part "Two lofts" {
+  sketch a on xy(0) { o = rect(30 mm, 20 mm) }
+  sketch b on xy(10 mm) { o = rect(20.03 mm, 14.07 mm) }
+  sketch c on xy(17.3 mm) { o = rect(26 mm, 22 mm) }
+  low = loft([a, b])
+  high = loft([b, c])
+}

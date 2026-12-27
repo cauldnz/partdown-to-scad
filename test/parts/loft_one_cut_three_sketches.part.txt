@@ -1,0 +1,14 @@
+partdown 3
+part "Slot made of two lofted cuts" {
+  let nx = 0.8660254
+  frame side = place(origin: [nx * 50 mm, -25 mm, 20 mm], z: [nx, -0.5, 0], x: [-0.5, -nx, 0])
+  sketch block_plan on side { o = rect(40 mm, 20 mm, center: [0, 10 mm]) }
+  block = extrude(block_plan, 12 mm)
+  frame at_0 = place(origin: [nx * 62.5 mm, -62.5 mm / 2, 20 mm], z: [nx, -0.5, 0], x: [-0.5, -nx, 0])
+  sketch slot_0 on at_0 { o = polygon([[3.55 mm, -1 mm], [3.55 mm, 0], [4.043 mm, 0.493 mm], [4.043 mm, 15 mm], [-4.043 mm, 15 mm], [-4.043 mm, 0.493 mm], [-3.55 mm, 0], [-3.55 mm, -1 mm]]) }
+  frame at_1 = place(origin: [nx * 60.51 mm, -60.51 mm / 2, 20 mm], z: [nx, -0.5, 0], x: [-0.5, -nx, 0])
+  sketch slot_1 on at_1 { o = polygon([[1.93 mm, -1 mm], [1.93 mm, 0], [3.957 mm, 2.027 mm], [3.957 mm, 15 mm], [-3.957 mm, 15 mm], [-3.957 mm, 2.027 mm], [-1.93 mm, 0], [-1.93 mm, -1 mm]]) }
+  frame at_2 = place(origin: [nx * 56 mm, -56 mm / 2, 20 mm], z: [nx, -0.5, 0], x: [-0.5, -nx, 0])
+  sketch slot_2 on at_2 { o = polygon([[1.61 mm, -1 mm], [1.61 mm, 0], [3.782 mm, 2.172 mm], [3.782 mm, 15 mm], [-3.782 mm, 15 mm], [-3.782 mm, 2.172 mm], [-1.61 mm, 0], [-1.61 mm, -1 mm]]) }
+  slot = cut(loft: [slot_0, slot_1, slot_2])
+}

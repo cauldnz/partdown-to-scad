@@ -13,7 +13,7 @@ You hand over one `.scad` file with a slider or a dropdown for every `param` tha
 git clone --depth 1 https://github.com/cauldnz/partdown-to-scad && cd partdown-to-scad && test/setup.sh
 ```
 
-`setup.sh` needs Node 22. It fetches OpenSCAD, BOSL2 and the fonts, which `--check` uses.
+`setup.sh` needs Node 22. It fetches OpenSCAD, BOSL2 and the fonts, which `--check` uses, and installs `numpy` and `libigl`, which comparing with 3D Builds (`PD_KERNEL`) uses.
 
 ## 2. Get the part ready
 

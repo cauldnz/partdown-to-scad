@@ -60,6 +60,11 @@ def draw(scad_file, part, params=""):
 tmp = pathlib.Path(tempfile.mkdtemp()); (tmp / "c.scad").write_text(c.set_sliders(c.convert(box)[0], {"width": 90, "depth": 60, "piece": 1}))
 expect("the customiser and the reader draw the same", draw(tmp / "c.scad", "-"), draw(repo / "src/PartdownReader.scad", repo / "examples/box_with_lid.part.txt", "width = 90 mm, depth = 60 mm, piece = 1"))
 
+# Names that the drawing code uses for itself: a parameter may have them too.
+own = 'partdown 3 part "Names" { param N = 40 mm in 20..60 mm param seg = 30 mm in 20..60 mm param show = 5 mm in 2..10 mm sketch s on xy { a = rect(N, seg) } b = extrude(s, show) }'
+(tmp / "own.scad").write_text(c.set_sliders(c.convert(own)[0], {"N": 50, "seg": 25, "show": 8}))
+expect("parameters with the drawing code's own names", draw(tmp / "own.scad", "-"), (50, 25, 8))
+
 # #38: neither slider on its own lost the bore, but the two ends together did.
 # Use the old jaw limit to reproduce that failure, without changing the example.
 ring = (repo / "examples/pump_ring.part.txt").read_text()
@@ -76,7 +81,7 @@ def render(scad, params):
         return r.stdout + r.stderr, out.read_bytes() if out.exists() else b""
 
 log, _ = render(old_scad, mixed)
-expect("mixed ends report an OpenSCAD error", bool(c.render_problem(log)), True)
+expect("mixed ends get the plate, with the reason", re.findall(r'PARTDOWN ERROR ([^"\n]*)', log)[:1], ["fy: sqrt of a negative number (-375)"])
 with patch.object(c, "check_cases", return_value=[("mixed ends", mixed)]):
     expect("the checker rejects that export", c.check(old_ring, old_scad, old_sliders), False)
 expect("an OpenSCAD warning isn't an error", c.render_problem("WARNING: example"), None)

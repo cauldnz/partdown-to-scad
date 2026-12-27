@@ -1,9 +1,21 @@
 # Changelog
 
-## Unreleased
+## 1.0.2, 2026-12-27
 
-- Fixed: the pump ring could lose its bore when two sliders were changed together. Narrowed the ranges without changing the default or the 64 mm bore (#38).
-- Fixed: the converter checks pairs of slider ends and fails on OpenSCAD errors, even if an STL was written (#38).
+- Fixed: a sum with no answer, such as the square root of a negative number, was drawn as something else. The reader now shows its plate and says which line it is in and why, as 3D Builds does. The same goes for dividing by zero, a size, height or radius of 0 or less, a corner radius that doesn't fit, a count that isn't a whole number, and an outline that crosses itself (#38).
+- Fixed: the pump ring lost its bore when two sliders were changed together. Its ranges are narrower now, and still cover the 64 mm bore (#38).
+- Fixed: `--check` also tries pairs of slider ends, and fails on an OpenSCAD error even if it wrote a file (#38).
+- Fixed: a parameter called `N`, `R`, `T` or another name that the drawing code uses for itself broke the customiser.
+- Fixed: two lofted cuts that share a sketch left a sheet across the slot (#40).
+- Fixed: a rounded rim went sharp beside a slanted tab when a block level with the top was added later (#41).
+- Fixed: `loft` takes outlines made with `round(...)` (#8).
+- Fixed: values that come first can be given by name, as in `hole(face: b.top, d: 5 mm)` or `rect(w: 40 mm, h: 30 mm)`.
+- Faster: parts with many rounded solids. 30 rounded boxes went from 28 to 4 seconds (#42).
+- Faster: what a later cut takes away completely isn't drawn, so a text that holds several pieces and keeps one takes about a third to half the time (#42).
+- Faster: springs, tubes, sweeps and lofts. A pair of springs went from 32 to 9 seconds (#18).
+- Fixed: the tests say so when a font is missing, where they used to leave the lettering out. `test/setup.sh` fetches every font (#46).
+- Fixed: `test/setup.sh` installs the Python packages that comparing with 3D Builds needs, and `--check` names them if they are missing (#45).
+- New: `test/refused.py` checks the plates for values that can't be.
 
 ## 1.0.1, 2026-12-27
 

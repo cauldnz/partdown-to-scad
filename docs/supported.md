@@ -14,7 +14,7 @@ It reads Partdown 2 and 3, one part at a time.
 | `extrude` with `down`, `both`, `from`, `to`, `draft` | yes |
 | `cut` with `depth`, `both`, `from`, `outside`, `above`, `below`, `axis`, `along`, `loft` | yes |
 | `revolve`, whole or part turns | yes |
-| `loft` of 2 or more outlines with the same number of corners, or circles | yes; round a bend: no |
+| `loft` of 2 or more outlines with the same number of corners, or circles. `corner:` and `round(...)` are fine | yes; round a bend: no |
 | `sweep` and `tube` along points with `bend:`, a spline, a closed path or a `helix` | yes |
 | `thread` on a rod or in a hole, `pitch, length, depth, angle, root, hand` | yes. With no shoulder at its far end a thread may start at another angle than in 3D Builds |
 | `shell` straight after an extrude, or a stack of them (a box with a neck), open at either end, at flat sides, at several faces or at none | yes, with `except:` for the closed ends and `inside: round`. Beside a curve, an inside corner gets a note: add `inside: round` |

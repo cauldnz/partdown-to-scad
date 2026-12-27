@@ -21,7 +21,7 @@ rim_step = 0.2; // [0.1:0.05:0.5]
 circle_sides = 128; // [48:16:256]
 
 /* [Hidden] */
-READER_VERSION = "1.0.1";   // the same number as the top of CHANGELOG.md; see Releases in CONTRIBUTING.md
+READER_VERSION = "1.0.2";   // the same number as the top of CHANGELOG.md; see Releases in CONTRIBUTING.md
 THREAD_TURN = undef;   // where a full-length thread starts, in turns; any value is a good thread (only the tests set it)
 // what BOSL2's own shapes expect to find set (its std.scad sets these only when it is included, and we only 'use' it)
 $transform = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]]; $tags = undef; $tag = ""; $save_tag = undef; $tag_prefix = ""; $overlap = 0; $color = "default"; $save_color = undef; $anchor_override = undef; $attach_to = undef; $attach_anchor = [[0, 0, 0], [0, 0, 0], [0, 0, 1], 0]; $attach_alignment = undef; $parent_anchor = [0, 0, -1]; $parent_spin = 0; $parent_orient = [0, 0, 1]; $parent_size = undef; $parent_geom = undef; $parent_parts = undef; $attach_inside = false; $edge_angle = undef; $edge_length = undef; $tags_shown = "ALL"; $tags_hidden = []; $ghost_this = false; $ghost = false; $ghosting = false; $highlight_this = false; $highlight = false;
@@ -177,10 +177,17 @@ FM = [for (s = S0) if (s[0] == "let" && s[2][0] == "c" && s[2][1] == "formula")
   [s[1], [for (x = s[2][2]) if (x[0] == "p") x[1][1]], [for (x = s[2][2]) if (x[0] == "k" && x[1] == "is") x[2]][0]]];
 WORDKEYS = ["across", "about", "axis", "align", "way", "font", "smooth", "on", "is"];
 function xits(its, b) = [for (x = its) x[0] == "p" ? ["p", xp(x[1], b)] : isin(x[1], WORDKEYS) ? x : ["k", x[1], xp(x[2], b)]];
+// 3D Builds also takes the values that come first by name: hole(face: b.top, d: 5 mm), rect(w: 40 mm, h: 30 mm)
+FIRST = [["extrude", ["sketch", "height"]], ["cut", ["sketch"]], ["revolve", ["sketch"]], ["sweep", ["sketch"]], ["loft", ["sections"]], ["hole", ["face"]], ["thread", ["face"]], ["fillet", ["edges", "r"]], ["chamfer", ["edges", "d"]], ["rib", ["line"]],
+  ["rect", ["w", "h"]], ["ellipse", ["w", "h"]], ["ngon", ["sides"]], ["gear", ["teeth"]], ["polygon", ["points"]], ["spline", ["points"]], ["text", ["words"]], ["move", ["s"]], ["turn", ["s", "angle"]], ["offset", ["s", "d"]], ["round", ["s", "r"]],
+  ["mirror", ["s", "what"]], ["repeat", ["s", "what"]], ["spin", ["s", "what"]]];
+function inplace(f, a) = let(k = fnd(f, FIRST)[1]) (is_undef(k) || len([for (x = a) if (x[0] == "k" && isin(x[1], k)) 1]) == 0) ? a
+  : let(P = [for (x = a) if (x[0] != "k") x], N = [for (w = k) [for (x = a) if (x[0] == "k" && x[1] == w) ["p", x[2]]]], free = [for (i = [0 : len(k) - 1]) if (len(N[i]) == 0) i])
+    concat([for (i = [0 : len(k) - 1]) if (len(N[i]) > 0) N[i][0] else let(q = P[[for (j = [0 : len(free) - 1]) if (free[j] == i) j][0]]) if (!is_undef(q)) q], [for (j = [len(free) : 1 : len(P) - 1]) P[j]], [for (x = a) if (x[0] == "k" && !isin(x[1], k)) x]);
 function xp(n, b = []) = let(t = n[0])
   t == "i" ? (let(f = fnd(n[1], b)) is_undef(f) ? n : f[1])
   : t == "c" ? (let(f = fnd(n[1], FM), its = xits(n[2], n[1] == "plot" ? [for (q = b) if (q[0] != n[2][0][1][1]) q] : b))
-      is_undef(f) ? ["c", n[1], its] : is_undef(f[2]) ? n : (let(v = [for (x = its) if (x[0] == "p") x[1]]) xp(f[2], [for (i = [0 : 1 : len(f[1]) - 1]) [f[1][i], v[i]]])))
+      is_undef(f) ? ["c", n[1], inplace(n[1], its)] : is_undef(f[2]) ? n : (let(v = [for (x = its) if (x[0] == "p") x[1]]) xp(f[2], [for (i = [0 : 1 : len(f[1]) - 1]) [f[1][i], v[i]]])))
   : t == "neg" ? ["neg", xp(n[1], b)] : t == "l" ? ["l", [for (x = n[1]) xp(x, b)]] : t == "x" ? ["x", xp(n[1], b), xp(n[2], b)]
   : t == "b" ? ["b", n[1], xp(n[2], b), xp(n[3], b)] : t == "d" ? ["d", xp(n[1], b), n[2]] : t == "m" ? ["m", xp(n[1], b), n[2], xits(n[3], b)] : n;
 S = [for (s = S0) (s[0] == "param" || s[0] == "let") ? ((s[2][0] == "c" && s[2][1] == "formula") ? ["skip"] : [s[0], s[1], xp(s[2])])
@@ -238,6 +245,71 @@ function vbad(n, b = []) = let(t = n[0])
           if (!(x[0] == "k" && isin(x[1], WORDKEYS)) && !(n[1] == "spread" && i == 0)) each vbad(x[0] == "p" ? x[1] : x[2], b2)])
   : t == "e" ? ["part of a formula"] : [];
 BADSIZES = [for (o = OVS) if (is_undef(fnd(o[0], E)) || len([for (s = S) if (s[0] == "param" && s[1] == o[0]) 1]) == 0) o[0]];
+
+// ---------------------------------------------------------------- numbers that don't work
+// 3D Builds refuses a value that has no answer (the square root of a negative number) and a size of 0 or less. So does this.
+function wh(v) = str(round(v * 1000) / 1000);
+function nosum(f, v) = !is_num(v) ? [] : f == "sqrt" ? (v < 0 ? [str("sqrt of a negative number (", wh(v), ")")] : [])
+  : (f == "asin" || f == "acos") ? (abs(v) > 1 ? [str(f, " takes a number from -1 to 1, and this is ", v)] : [])
+  : f == "tan" ? (abs(cos(v)) < 1e-12 ? [str("tan of ", wh(v), " degrees has no value")] : []) : [];
+function risky(n) = let(t = n[0]) t == "b" ? n[1] == "/" || risky(n[2]) || risky(n[3]) : (t == "neg" || t == "x" || t == "d") ? risky(n[1]) || (t == "x" && risky(n[2]))
+  : t == "l" ? len([for (x = n[1]) if (risky(x)) 1]) > 0 : t == "c" ? isin(n[1], ["sqrt", "asin", "acos", "tan"]) || len([for (x = n[2]) if (risky(x[0] == "p" ? x[1] : x[2])) 1]) > 0 : false;
+// the sums in a value that have no answer; e = the values that names stand for
+function sums(n, e) = let(t = n[0])
+  t == "b" ? concat(sums(n[2], e), sums(n[3], e), (n[1] == "/" && ev(n[3], e) == 0) ? ["this divides by zero"] : [])
+  : t == "l" ? [for (x = n[1]) each sums(x, e)] : (t == "neg" || t == "d" || t == "m") ? sums(n[1], e) : t == "x" ? concat(sums(n[1], e), sums(n[2], e))
+  : t != "c" ? []
+  : n[1] == "plot" ? (let(a = n[2], at = na(a, "at"), v = idn(pa(a, 0)), p = kv(a, "from", e, 0), q = kv(a, "to", e, 1), c = kv(a, "count", e, 2),
+        own = [for (x = a) if (x[0] == "k" && x[1] != "at") each sums(x[2], e)])
+      (len(own) > 0 || !is_num(c) || is_undef(at) || !risky(at)) ? own
+      : let(all = [for (i = [0 : 1 : c - 1]) each sums(at, concat([[v, c == 1 ? p : p + (q - p) * i / (c - 1)]], e))]) len(all) > 0 ? [all[0]] : [])
+  : concat([for (x = n[2]) each sums(x[0] == "p" ? x[1] : x[2], e)], nosum(n[1], is_undef(pa(n[2], 0)) ? undef : a0(n[2], e)));
+// sizes, corner radii and counts that can't be
+function over0(v, what = "a size") = (is_num(v) && !(v > 0)) ? [str(what, " must be more than 0, and this is ", wh(v))] : [];
+function whole(v, lo) = (is_num(v) && !(v >= lo && v == round(v))) ? [str("a count must be a whole number, ", lo, " or more, and this is ", wh(v))] : [];
+function over0k(a, keys) = [for (k = keys) if (has(a, k)) each over0(nv(a, k))];
+function counts(n) = let(t = n[0])   // the counts in a list of points
+  t == "c" ? concat(n[1] == "ring" ? over0k(n[2], ["d", "r"]) : [], (isin(n[1], ["ring", "row", "plot"]) && has(n[2], "count")) ? whole(nv(n[2], "count"), 1) : [],
+    (n[1] == "grid" && has(n[2], "count")) ? [for (v = pts2(nv(n[2], "count"))[0]) each whole(v, 1)] : [], [for (x = n[2]) each counts(x[0] == "p" ? x[1] : x[2])])
+  : t == "l" ? [for (x = n[1]) each counts(x)] : t == "b" ? concat(counts(n[2]), counts(n[3])) : (t == "neg" || t == "x") ? counts(n[1]) : [];
+function radii(r, most) = [for (v = is_list(r) ? r : [r]) if (is_num(v) && v < 0) str("a corner's radius can't be ", wh(v))][0];
+function cornerbad(f, a) = !has(a, "corner") ? [] : let(r = nv(a, "corner"), neg = radii(r))
+  !is_undef(neg) ? [neg]
+  : f == "rect" ? (let(m = min(a0(a), a1(a)) / 2) (is_num(r) && is_num(m) && r > m + 1e-6) ? [str("this corner radius is too large: ", wh(m), " mm is the most")] : [])
+  : f == "polygon" ? (let(P = a0(a), n = len(P), w = [for (i = [0 : 1 : n - 1]) let(th = corner_th(P[i], P[(i + n - 1) % n], P[(i + 1) % n]), v = is_list(r) ? r[i] : r) (!is_num(v) || v <= 0 || th < 0.5 || th > 89.5) ? 0 : v / tan(th)],
+        big = [for (i = [0 : 1 : n - 1]) let(j = (i + 1) % n) if (w[i] + w[j] > norm(P[j] - P[i]) + 1e-6) P[w[i] >= w[j] ? i : j]])
+      len(big) > 0 ? [str("this corner radius is too large at [", wh(big[0][0]), ", ", wh(big[0][1]), "]")] : [])
+  : [];
+// does an outline cross itself?
+function side(a, b, p) = let(u = b - a, L = norm(u)) L < 1e-9 ? 0 : let(d = (u[0] * (p[1] - a[1]) - u[1] * (p[0] - a[0])) / L) abs(d) < 1e-4 ? 0 : sign(d);
+function crossat(P) = let(n = len(P)) n > 120 ? [] : [for (i = [0 : 1 : n - 3]) let(a = P[i], b = P[i + 1], x0 = min(a[0], b[0]), x1 = max(a[0], b[0]), y0 = min(a[1], b[1]), y1 = max(a[1], b[1]))
+  for (j = [i + 2 : 1 : (i == 0 ? n - 2 : n - 1)]) let(c = P[j], d = P[(j + 1) % n])
+    if (max(c[0], d[0]) > x0 && min(c[0], d[0]) < x1 && max(c[1], d[1]) > y0 && min(c[1], d[1]) < y1 && side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0)
+      let(u = b - a, v = d - c, k = ((c[0] - a[0]) * v[1] - (c[1] - a[1]) * v[0]) / (u[0] * v[1] - u[1] * v[0])) a + u * k];
+function outline(P) = (!is_list(P) || len([for (q = P) if (!is_list(q) || !is_num(q[0]) || !is_num(q[1])) 1]) > 0) ? []
+  : len(P) < 3 ? [str("a polygon needs 3 points, and this has ", len(P))]
+  : abs(area2(P)) < 1e-6 ? ["the outline has no area"]
+  : let(x = crossat(P)) len(x) > 0 ? [str("the outline crosses itself at [", wh(x[0][0]), ", ", wh(x[0][1]), "]")] : [];
+function sizes(n) = let(t = n[0])
+  t == "b" ? concat(sizes(n[2]), sizes(n[3])) : t != "c" ? [] : let(f = n[1], a = n[2])
+    f == "rect" || f == "ellipse" ? (let(s = concat(over0(a0(a)), over0(a1(a)))) len(s) > 0 ? s : cornerbad(f, a))
+    : f == "circle" ? over0k(a, ["d", "r"]) : f == "slot" ? (has(a, "width") ? over0k(a, ["width"]) : ["slot needs its two ends and width:"]) : f == "stroke" ? over0k(a, ["width"]) : f == "text" ? over0k(a, ["height"])
+    : f == "ngon" ? concat(whole(a0(a), 3), over0k(a, ["d", "r", "across"])) : f == "polygon" ? (let(c = counts(pa(a, 0)), o = len(c) > 0 ? c : outline(a0(a))) len(o) > 0 ? o : cornerbad(f, a))
+    : f == "gear" ? whole(a0(a), 5) : f == "round" ? concat(over0(a1(a)), sizes(pa(a, 0))) : f == "spin" ? concat(has(a, "count") ? whole(nv(a, "count"), 1) : [], sizes(pa(a, 0)))
+    : f == "repeat" ? concat(has(a, "at") ? counts(na(a, "at")) : [], sizes(pa(a, 0)))
+    : isin(f, ["move", "turn", "mirror", "offset"]) ? sizes(pa(a, 0)) : [];
+function fsizes(f, a) =
+  f == "extrude" ? over0(a1(a), "the height") : f == "cut" ? over0k(a, ["depth", "d"]) : (f == "fillet" || f == "chamfer") ? over0(a1(a))
+  : f == "hole" ? concat(over0k(a, ["d", "depth", "counterbore_d", "counterbore_depth", "countersink_d"]), has(a, "at") ? counts(na(a, "at")) : [], [for (k = ["counterbore_d", "countersink_d"]) if (has(a, k) && has(a, "d") && nv(a, k) <= nv(a, "d")) str(k, ": must be larger than the hole")]) : f == "shell" ? over0k(a, ["wall"])
+  : f == "tube" ? concat(over0k(a, ["d", "wall"]), (has(a, "d") && has(a, "wall") && nv(a, "wall") * 2 >= nv(a, "d")) ? ["the wall must be less than half the tube's diameter"] : []) : f == "thread" ? over0k(a, ["pitch", "length"]) : (f == "repeat" || f == "spin") ? concat(has(a, "count") ? whole(nv(a, "count"), 2) : [], has(a, "at") ? counts(na(a, "at")) : [])
+  : f == "revolve" ? (let(g = nv(a, "angle")) (is_num(g) && (g == 0 || abs(g) > 360)) ? [str("the angle goes up to 360 degrees and isn't 0, and this is ", wh(g))] : []) : [];
+// [name, what is wrong], one for each line of the part that has something wrong. A line that uses such a value isn't named again.
+function startsw(s, a) = len(s) >= len(a) && len([for (i = [0 : 1 : len(a) - 1]) if (s[i] != a[i]) 1]) == 0;
+NUMBAD = [for (s = S) let(w = (s[0] == "param" || s[0] == "let") ? sums(s[2], E)
+    : s[0] == "sketch" ? (let(m = [for (q = s[3]) each sums(q[1], E)]) len(m) > 0 ? m : [for (q = s[3]) each sizes(q[1])])
+    : s[0] == "feat" && s[2][0] == "c" ? (let(m = sums(s[2], E)) len(m) > 0 ? m : fsizes(s[2][1], s[2][2])) : []) if (len(w) > 0) [s[1], w[0]]];
+NUMOVS = [for (o = OVS) let(w = sums(o[1], E)) if (len(w) > 0) [o[0], w[0]]];
+NUMERR = [for (b = concat(NUMBAD, NUMOVS)) str(b[0], ": ", b[1])];
 
 // ---------------------------------------------------------------- flat shapes
 EDGED = len([for (s = S) if (s[0] == "feat" && s[2][0] == "c" && (s[2][1] == "fillet" || s[2][1] == "chamfer")) 1]) > 0;   // is any edge rounded?
@@ -744,13 +816,24 @@ function smooth_pts(P, flat, per = 18) = len(P) < 3 ? P : let(s = [for (i = [0 :
 function along(ring, path, i = 1, acc) = let(acc = is_undef(acc) ? [ring] : acc) i >= len(path) ? acc
   : let(d = u3(path[i] - path[i - 1]), d2 = i < len(path) - 1 ? u3(path[i + 1] - path[i]) : d, n = u3(d + d2))
     along(ring, path, i + 1, concat(acc, [[for (q = acc[i - 1]) q + d * (((path[i] - q) * n) / (d * n))]]));
-function ringat(p, d, r) = let(f = dirframe(d, p), k = seg(r)) [for (i = [0 : k - 1]) p + r * (cos(360 * i / k) * f[1] + sin(360 * i / k) * f[2])];
+// sides for a wire: a long one has many rings, so no more than keep it within 0.006 mm of round
+function wireseg(r) = 4 * ceil(max(32, min(seg(r), 180 / acos(1 - 0.006 / max(abs(r), 0.1)))) / 4);
+function ringat(p, d, r) = let(f = dirframe(d, p), k = wireseg(r)) [for (i = [0 : k - 1]) p + r * (cos(360 * i / k) * f[1] + sin(360 * i / k) * f[2])];
 function closedpath(P) = norm(P[0] - P[len(P) - 1]) < 1e-6;
 function around(ring, P) = let(n = len(P), d = u3(P[1] - P[0]), m = u3(u3(P[n - 1] - P[n - 2]) + d), rows = along([for (q = ring) q + d * (((P[0] - q) * m) / (d * m))], [for (i = [0 : n - 2]) P[i]]), f = P[n - 1] - P[n - 2], e = u3(f))
-  outw(vnf_vertex_array([for (i = [0 : n - 2]) i < n - 2 ? rows[i] : let(d1 = u3(P[n - 2] - P[n - 3]), k = u3(d1 + e)) [for (q = rows[n - 3]) q + d1 * (((P[n - 2] - q) * k) / (d1 * k))]], caps = false, col_wrap = true, row_wrap = true, style = "min_edge"));
+  tubed([for (i = [0 : n - 2]) i < n - 2 ? rows[i] : let(d1 = u3(P[n - 2] - P[n - 3]), k = u3(d1 + e)) [for (q = rows[n - 3]) q + d1 * (((P[n - 2] - q) * k) / (d1 * k))]], true);
 function carried(ring, P) = closedpath(P) ? around(ring, P) : skinned(along(ring, P));
-function skinned(rows) = outw(vnf_vertex_array(rows, caps = true, col_wrap = true, style = "min_edge"));
-function outw(v) = vnf_volume(v) < 0 ? vnf_reverse_faces(v) : v;
+function skinned(rows) = tubed(rows, false);
+// A skin over rings of points, each quad split along its shorter diagonal. (BOSL2's vnf_vertex_array gives the same skin, but takes three times as long.)
+// round: the last ring joins the first, otherwise both ends get a flat cap. Its faces look out when the first ring turns left about the way it goes.
+function ringturn(r) = let(v = [for (i = [0 : len(r) - 1]) cross(r[i] - r[0], r[(i + 1) % len(r)] - r[0])]) [for (v = v) 1] * v;
+function ringmid(r) = [for (q = r) 1] * r / len(r);
+function tubed(rows, round) = let(n = len(rows), k = len(rows[0]), P = [for (r = rows) each r], w = ringturn(rows[0]) * (ringmid(rows[1]) - ringmid(rows[0])), m = round ? n - 1 : n - 2,
+    tri = [for (i = [0 : 1 : m]) let(u = i * k, v = ((i + 1) % n) * k) for (j = [0 : 1 : k - 1]) let(h = (j + 1) % k, a = u + j, b = v + j, c = v + h, d = u + h, A = P[a], B = P[b], C = P[c], D = P[d])
+      each A == D ? (B == C || A == B || A == C ? [] : [[a, b, c]]) : B == C ? (A == B || D == B ? [] : [[a, b, d]])
+        : norm(A - C) <= norm(B - D) ? [if (A != B && A != C) [a, b, c], if (C != D && A != C) [a, c, d]] : [if (A != B && B != D) [a, b, d], if (C != D && B != D) [b, c, d]]],
+    F = round ? tri : concat(tri, [[for (j = [0 : k - 1]) j], [for (j = [k - 1 : -1 : 0]) (n - 1) * k + j]]))
+  [P, w >= 0 ? F : [for (f = F) [for (i = [len(f) - 1 : -1 : 0]) f[i]]]];
 function helixpts(a) = let(d = nv(a, "d"), p = nv(a, "pitch"), n = nv(a, "turns")) (!is_num(d) || !is_num(p) || !is_num(n)) ? undef : [d, p, n];
 // the axis a helix winds about, as a frame whose x is where a wire starts
 function hframe(a, frms) = let(b = na(a, "about"), w = idn(b)) is_undef(b) || w == "z" ? WORLD : w == "x" ? [[0, 0, 0], [0, 1, 0], [0, 0, 1], [1, 0, 0]] : w == "y" ? [[0, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 1, 0]]
@@ -763,8 +846,8 @@ function pathof(a, d) = let(n = na(a, "along")) (!is_undef(n) && n[0] == "c" && 
 function mktube(name, cut, a, frms) = let(d = nv(a, "d"), w = nv(a, "wall"), n = na(a, "along"), hx = !is_undef(n) && n[0] == "c" && n[1] == "helix")
   !is_num(d) ? fail(name, "needs d")
   : hx ? (let(h = helixpts(n[2]), fr = hframe(n[2], frms), s = idn(na(n[2], "hand")) == "left" ? -1 : 1) (is_undef(h) || is_undef(fr) || is_num(w)) ? fail(name, "can't draw this helix (one pitch, one number of turns, no wall:)")
-      : let(k = 48, m = ceil(abs(h[2]) * k), r = h[0] / 2, L = h[1] / 360, kk = seg(d / 2), t = 180 / PI,
-          rows = [for (i = [0 : m]) let(g = 360 * h[2] * i / m, f = hwalk(fr, s * g, L * g), tg = u3(s * f[2] * r + f[3] * h[1] / 2 / PI), b = cross(tg, f[1])) [for (j = [0 : kk - 1]) f[0] + f[1] * r + d / 2 * (cos(360 * j / kk) * f[1] + sin(360 * j / kk) * b)]])
+      : let(k = 48, m = ceil(abs(h[2]) * k), r = h[0] / 2, L = h[1] / 360, kk = wireseg(d / 2), cs = [for (j = [0 : kk - 1]) d / 2 * [cos(360 * j / kk), sin(360 * j / kk)]],
+          rows = [for (i = [0 : m]) let(g = 360 * h[2] * i / m, f = hwalk(fr, s * g, L * g), tg = u3(s * f[2] * r + f[3] * h[1] / 2 / PI), b = cross(tg, f[1])) let(o = f[0] + f[1] * r) [for (q = cs) o + q[0] * f[1] + q[1] * b]])
         [solidrec(name, cut, [skinned(rows)]), [], []])
   : let(P = pathof(a, d)) is_undef(P) ? fail(name, "can't follow this path (give points with bend:, or a spline)")
   : closedpath(P) ? (is_num(w) ? fail(name, "a closed tube can't have a wall") : [solidrec(name, cut, [around(ringat(P[0], u3(P[1] - P[0]), d / 2), P)]), [], []])
@@ -787,13 +870,15 @@ function arc_n(P, A, B, r, k) = let(a = u2(A - P), b = u2(B - P), th = corner_th
 function vgroups(P, rad, k) = let(n = len(P)) [for (i = [0 : n - 1]) arc_n(P[i], P[(i + n - 1) % n], P[(i + 1) % n], is_list(rad) ? (is_undef(rad[i]) ? 0 : rad[i]) : rad, k)];
 function tgroups(g, m) = is_undef(g) ? undef : g[0] == "o" ? (m[0] == "f" ? undef : ["o", trp(g[1], m), g[2], g[3], g[4] + (m[0] == "r" ? m[1] : 0)]) : ["g", [for (v = g[1]) [for (q = v) trp(q, m)]]];
 // ["g", corners] or ["o", centre, rx, ry, turn]
-function outl(n, shapes) = n[0] == "i" ? (let(f = fnd(n[1], shapes)) is_undef(f) ? undef : outl(f[1], shapes)) : n[0] != "c" ? undef
-  : let(f = n[1], a = n[2], cr = nv(a, "corner", 0), K = 8)
+// rr: the radius of a round(...) round it, which is the same as corner: on a shape whose corners are sharp
+function outl(n, shapes, rr) = n[0] == "i" ? (let(f = fnd(n[1], shapes)) is_undef(f) ? undef : outl(f[1], shapes, rr)) : n[0] != "c" ? undef
+  : let(f = n[1], a = n[2], cr = !is_undef(rr) ? rr : nv(a, "corner", 0), K = 8)
+    !is_undef(rr) && (has(a, "corner") || !isin(f, ["rect", "polygon", "ngon", "move", "turn"])) ? undef : f == "round" ? outl(pa(a, 0), shapes, a1(a)) :
     f == "rect" ? (let(w = a0(a), h = a1(a), c = nv(a, "center", [0, 0]), tu = nv(a, "turn", 0)) ["g", [for (v = vgroups([[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]], cr, K)) [for (q = v) rot2(q, tu) + c]]])
     : f == "polygon" ? (let(P = a0(a)) ["g", vgroups(area2(P) < 0 ? [for (i = [len(P) - 1 : -1 : 0]) P[i]] : P, area2(P) < 0 && is_list(cr) ? [for (i = [len(P) - 1 : -1 : 0]) cr[i]] : cr, (is_list(cr) || cr > 0) ? K : 0)])
-    : (f == "ngon" || f == "gear") ? ["g", vgroups(f == "gear" ? gear_pts(a) : ngon_pts(a), 0, 0)] : f == "circle" ? (let(r = has(a, "r") ? nv(a, "r") : nv(a, "d") / 2) ["o", nv(a, "center", [0, 0]), r, r, 0])
+    : (f == "ngon" || f == "gear") ? ["g", vgroups(f == "gear" ? gear_pts(a) : ngon_pts(a), is_undef(rr) ? 0 : rr, is_undef(rr) ? 0 : K)] : f == "circle" ? (let(r = has(a, "r") ? nv(a, "r") : nv(a, "d") / 2) ["o", nv(a, "center", [0, 0]), r, r, 0])
     : f == "ellipse" ? ["o", nv(a, "center", [0, 0]), a0(a) / 2, a1(a) / 2, nv(a, "turn", 0)]
-    : f == "move" ? tgroups(outl(pa(a, 0), shapes), ["m", nv(a, "by", [0, 0])]) : f == "turn" ? tgroups(outl(pa(a, 0), shapes), ["r", a1(a)])
+    : f == "move" ? tgroups(outl(pa(a, 0), shapes, rr), ["m", nv(a, "by", [0, 0])]) : f == "turn" ? tgroups(outl(pa(a, 0), shapes, rr), ["r", a1(a)])
     : f == "path" ? (let(P = path_pts(a), z = len(P) - 1, Q = norm(P[z] - P[0]) < 1e-4 ? [for (i = [0 : z - 1]) P[i]] : P) ["g", [for (q = area2(Q) < 0 ? [for (i = [len(Q) - 1 : -1 : 0]) Q[i]] : Q) [q]]]) : undef;
 function flatg(g) = [for (v = g[1]) each v];
 function mid2(P) = let(b = bbp(P)) (b[0] + b[1]) / 2;
@@ -803,9 +888,12 @@ function angs(G, cx) = unwrap([for (q = flatg(G)) atan2(q[1] - cx[1], q[0] - cx[
 // M: into how many pieces each side is cut, so that a circle facing a long straight side stays round
 function subd(P, M) = let(n = len(P)) [for (i = [0 : n - 1]) for (j = [0 : M[i] - 1]) P[i] + (P[(i + 1) % n] - P[i]) * j / M[i]];
 function rowof(o, A, M) = o[0] == "g" ? subd(flatg(o), M) : let(n = len(A)) [for (i = [0 : n - 1]) for (j = [0 : M[i] - 1]) let(b = i == n - 1 ? A[0] + 360 : A[i + 1], g = A[i] + (b - A[i]) * j / M[i] - o[4]) o[1] + rot2([o[2] * cos(g), o[3] * sin(g)], o[4])];
+// Does another loft of the same kind end on this sketch? Each then runs a hair into the other, so that no sheet is left between them.
+function loftof(f) = f[1] == "loft" ? pa(f[2], 0) : (f[1] == "cut" && has(f[2], "loft")) ? na(f[2], "loft") : undef;
+function loftend(name, cut, i) = len([for (s = S) if (s[0] == "feat" && s[1] != name && s[2][0] == "c" && (s[2][1] == "cut") == cut) let(l = loftof(s[2])) if (!is_undef(l) && l[0] == "l" && isin(SK[i][0], [for (x = l[1]) idn(x)])) 1]) > 0;
 function mkloft(name, cut, a, recs, frms) = let(ln = cut ? na(a, "loft") : pa(a, 0), ids = (!is_undef(ln) && ln[0] == "l") ? [for (x = ln[1]) x[0] == "i" ? skidx(x[1]) : undef] : [undef])
   (isin(undef, ids) || len(ids) < 2) ? fail(name, "loft needs a list of two or more sketches")
-  : let(F = [for (i = ids) skframe(i, recs, frms)], O = [for (i = ids) outl(sktree(i), SK[i][2])], bad = [for (i = ids) each SK[i][6]], n = len(ids))
+  : let(F = [for (i = ids) skframe(i, recs, frms)], O = [for (i = ids) let(o = outl(sktree(i), SK[i][2])) is_undef(o) && len(SK[i][4]) == 1 ? outl(fnd(SK[i][4][0][0], SK[i][5])[1], SK[i][5]) : o], bad = [for (i = ids) each SK[i][6]], n = len(ids))
     len(bad) > 0 ? fail(name, str("can't draw ", bad[0])) : isin(undef, F) ? fail(name, "can't find the plane of one of its sketches")
     : isin(undef, O) ? fail(name, "lofts only rect, circle, ellipse, polygon, ngon or path outlines, without holes")
     : let(gs = [for (o = O) if (o[0] == "g") o], anyo = len(gs) < n, cnt = [for (g = gs) len(flatg(g))], G = gs[0])
@@ -817,7 +905,8 @@ function mkloft(name, cut, a, recs, frms) = let(ln = cut ? na(a, "loft") : pa(a,
           flat = n == 2 && !anyo && len([for (j = [0 : len(rows[0]) - 1]) let(k = (j + 1) % len(rows[0]), u = rows[0][k] - rows[0][j], v = rows[1][k] - rows[1][j]) if (norm(cross(u, v)) > 1e-4 * (1 + norm(u) * norm(v))) 1]) == 0,
           per = flat ? 1 : n == 2 ? 10 : 14, X = concat([for (i = [0 : n - 2]) for (k = [0 : per - 1]) t[i] + (t[i + 1] - t[i]) * k / per], [t[n - 1]]), wb = wbasis(t), W = [for (x = X) wts(t, x, wb)],
           out = [for (w = W) [for (j = [0 : len(rows[0]) - 1]) w * [for (r = rows) r[j]]]])
-        let(dz = fromsk(F[n - 1], mid2(rowof(O[n - 1], A, m))) - fromsk(F[0], mid2(rowof(O[0], A, m))), s0 = F[0][3] * dz > 0 ? 1 : -1, s1 = F[n - 1][3] * dz > 0 ? 1 : -1) [solidrec(name, cut, [skinned(out)], [F[0][0], -s0 * F[0][3], F[n - 1][0], s1 * F[n - 1][3]]), [], []];
+        let(dz = fromsk(F[n - 1], mid2(rowof(O[n - 1], A, m))) - fromsk(F[0], mid2(rowof(O[0], A, m))), s0 = F[0][3] * dz > 0 ? 1 : -1, s1 = F[n - 1][3] * dz > 0 ? 1 : -1) [solidrec(name, cut, [skinned(concat(loftend(name, cut, ids[0]) ? [[for (q = out[0]) q - s0 * F[0][3] * 0.002]] : [], out,
+          loftend(name, cut, ids[n - 1]) ? [[for (q = out[len(out) - 1]) q + s1 * F[n - 1][3] * 0.002]] : []))], [F[0][0], -s0 * F[0][3], F[n - 1][0], s1 * F[n - 1][3]]), [], []];
 // ---- threads: the round face it goes on, as [a point on the axis, axis, a direction across it, radius, low end, high end, inside?]
 function roundloop(P) = let(b = bbp(P), c = (b[0] + b[1]) / 2, r = norm(P[0] - c)) (len(P) >= 24 && max([for (q = P) abs(norm(q - c) - r)]) < 0.002 * r + 0.001) ? [c, r, area2(P) < 0] : undef;
 function rounds(r) = r[2][0] == "c" ? [for (q = r[2][1]) [q, r[2][2] / 2, true]] : let(L = loops_of(r)) is_undef(L) ? [] : [for (P = L) let(o = roundloop(P)) if (!is_undef(o)) [o[0], o[1], r[1] == "cut" ? !o[2] : o[2]]];
@@ -943,7 +1032,9 @@ function segsbox(E) = [[for (j = [0 : 2]) min([for (e = E) min(e[0][j], e[1][j])
 // do two lines in space touch, at an angle?
 function segscross(e, f) = let(u = e[1] - e[0], v = f[1] - f[0], w = e[0] - f[0], n = cross(u, v), q = n * n) sqrt(q) < SHARP * norm(u) * norm(v) ? false
   : let(s = max(0, min(1, cross(v, w) * n / q)), t = max(0, min(1, cross(u, w) * n / q))) norm(w + u * s - v * t) < 0.015;
-function meetsround(was, now) = let(O = [for (r = was) each softsegs(r, [1])]) len(O) == 0 ? false
+// (only a record that comes near one that changed can matter, and most don't)
+function meetsround(was, now) = let(near = [for (i = [0 : 1 : len(was) - 1]) let(a = was[i], b = now[i]) if (a[6] != b[6] || a[11] != b[11] || a[12] != b[12]) truebox(b)],
+    O = [for (r = was) if (len(r[6]) + len(r[11]) > 0) let(tb = truebox(r)) if (len([for (b = near) if (boxmeet(tb, b, 0.1)) 1]) > 0) each softsegs(r, [1])]) len(O) == 0 ? false
   : let(ob = segsbox(O), N = [for (i = [0 : 1 : len(was) - 1]) let(a = was[i], b = now[i]) if (a[6] != b[6] || a[11] != b[11] || a[12] != b[12]) let(A = softsegs(a, [1, 2]))
         for (e = softsegs(b, [1, 2])) if (boxmeet(segbox(e), ob, 0.02)) let(c = (e[0] + e[1]) / 2) if (len([for (o = A) if (norm(cross(u3(o[1] - o[0]), c - o[0])) < 0.01 && (c - o[0]) * (c - o[1]) < 0) 1]) == 0) e])
   len(N) == 0 ? false : let(nb = segsbox(N), P = [for (o = O) if (boxmeet(segbox(o), nb, 0.02)) o]) len([for (e = N) let(k = segbox(e)) for (o = P) if (boxmeet(segbox(o), k, 0.02) && segscross(e, o)) 1]) > 0;
@@ -1280,7 +1371,21 @@ function fstep(st) = let(k = st[0], recs = st[1], frms = st[2], w = st[3], er = 
           [k + 1, concat(recs, r[0]), frms, concat(w, r[1]), concat(er, r[2])]))
   : [k + 1, recs, frms, w, er];
 FS = [for (st = [0, [], [], [], []]; st[0] <= len(S); st = fstep(st)) if (st[0] == len(S)) st][0];
-R = FS[1];
+// What a later cut takes away completely isn't drawn at all, and neither is a cut that reaches no solid: a part can hold a box, its lid and its
+// latch, each in its own spot, and keep one of them at the end.
+function ptbox(P) = [[for (j = [0 : 2]) min([for (p = P) p[j]])], [for (j = [0 : 2]) max([for (p = P) p[j]])]];
+function reach(r) = let(f = r[3]) len([for (m = r[6]) if (m[2] == 3) 1]) > 0 ? undef
+  : (r[1] == "addv" || r[1] == "cutv") ? ptbox([for (q = r[2][1][0][0]) f[0] + f[1] * q[0] + f[2] * q[1] + f[3] * q[2]])
+  : (r[1] == "revcut" && r[2][0] == "sk") ? (let(b = revbb(skbb(r[2][1]), r[9][0], r[9][1]), k = r[9][0] == "x" ? 1 : 0, h = (b[1][k] - b[0][k]) / 2) wbox(f, -h, h, b))
+  : (r[1] == "keep" && r[2][0] == "sk") ? wbox(f, r[4], r[5], skbb(r[2][1])) : r[1] == "half" ? undef : truebox(r);
+function gone(b, r) = is_undef(b) ? false : r[1] == "half" ? (let(o = r[3][0], n = r[3][3], at = function(up) [for (j = [0 : 2]) (n[j] > 0) == up ? b[1][j] : b[0][j]])
+    len([for (j = [0 : 2]) if (!is_num(b[0][j]) || !is_num(b[1][j])) 1]) == 0 && (at(false) - o) * n > r[4] + 0.01 && (at(true) - o) * n < r[5] - 0.01)
+  : r[1] == "keep" ? !boxmeet(reach(r), b, 0.05) : false;
+function pruned(R) = let(H = [for (i = [0 : 1 : len(R) - 1]) if (R[i][1] == "half" || R[i][1] == "keep") i]) len(H) == 0 ? R
+  : let(B = [for (r = R) reach(r)], G = [for (i = [0 : 1 : len(R) - 1]) rkind(R[i]) == 1 && len([for (h = H) if (h > i && gone(B[i], R[h])) 1]) > 0],
+      out = [for (i = [0 : 1 : len(R) - 1]) if (!G[i] && (rkind(R[i]) != 2 || is_undef(B[i]) || len([for (j = [0 : 1 : i - 1]) if (rkind(R[j]) == 1 && !G[j] && boxmeet(B[i], B[j], 0.05)) 1]) > 0)) R[i]])
+    len([for (r = out) if (rkind(r) == 1) 1]) == 0 ? R : out;
+R = pruned(FS[1]);
 HASPART = len([for (s = S) if (s[0] == "part") 1]) > 0;
 VERSION = [for (s = S) if (s[0] == "version") s[1]][0];
 COLOR = [for (s = S) if (s[0] == "color") s[1]][0];
@@ -1290,14 +1395,16 @@ ERR = concat(
   !HASPART ? ["No part found. Copy the whole part from Claude and paste it in."] : [],
   (HASPART && len([for (r = R) if (r[1] == "add" || r[1] == "rev" || r[1] == "addv") 1]) == 0 && len(FS[4]) == 0) ? ["Nothing to draw: no extrude or revolve was read."] : [],
   len(BADSIZES) > 0 ? [str("parameters: nothing is called ", BADSIZES[0])] : [],
-  FS[4]);
+  NUMERR, len(NUMERR) > 0 ? [for (e = FS[4]) if (len([for (b = NUMBAD) if (startsw(e, str(b[0], ": "))) 1]) == 0) e] : FS[4]);
 WARN = concat(FS[3],
   TEXTS > 0 ? ["Lettering without font: is drawn in bold print here, not as a thin line. Ask for font: sans, bold, serif or mono."] : [],
   (is_num(VERSION) && VERSION != 3 && VERSION != 2) ? [str("Written for Partdown 2 and 3. This says ", VERSION, ".")] : []);
 // The loop back to the AI: the plate carries a request the user can screenshot and send to whoever wrote the part.
 CAN = ["It can draw: rect circle ellipse slot polygon ngon", "gear, path (line, arc, spline), stroke, text with font:,", "joined with + - &; extrude, cut, revolve, hole, rib,", "loft, sweep, tube, thread, shell, lip, split,", "and mirror, repeat or spin of features;", "fillet or chamfer where a flat end meets the sides.", "One part, no assembly. Keep the shape and sizes", "and tell me what you had to change."];
 PNAME = is_undef(NAME) ? "this part" : str("\"", NAME, "\"");
-ASK_ERR = concat(wrap1(str("Rewrite ", PNAME, " so the Partdown Reader on MakerWorld can draw it. It could not read:"), 46), [for (e = ERR) each wrap1(str("- ", e), 46)], CAN);
+NUMONLY = len(NUMERR) > 0 && len(ERR) == len(NUMERR);   // the text is fine, a number in it isn't
+ASK_ERR = concat(wrap1(NUMONLY ? str("Fix the numbers in ", PNAME, ". These don't work:") : str("Rewrite ", PNAME, " so the Partdown Reader on MakerWorld can draw it. It could not read:"), 46),
+  [for (e = ERR) each wrap1(str("- ", e), 46)], NUMONLY ? [] : CAN);
 FIXABLE = len(FS[3]) > 0;   // only notes about the shape itself; the font and comment notes have nothing to rewrite
 ASK_WARN = concat(wrap1(str("Rewrite ", PNAME, " so the Partdown Reader on MakerWorld draws it exactly. It left these as they are:"), 60), [for (w = FS[3]) each wrap1(str("- ", w), 60)], ["Round the sketch corners instead (corner:, round),", "put the fillet where a flat end meets the sides,", "and put edges that meet in one fillet."]);
 echo(str("PARTDOWN READER ", READER_VERSION));
@@ -1446,13 +1553,21 @@ module vnfs(r) { if (len(r[9]) == 0) vnfs0(r); else intersection() { vnfs0(r); m
 module vnfs0(r) { multmatrix(mat(r[3])) difference() { polyhedron(r[2][1][0][0], r[2][1][0][1], convexity = 10); if (len(r[2][1]) > 1) polyhedron(r[2][1][1][0], r[2][1][1][1], convexity = 10); } }
 // An end whose outline is partly buried in another solid has no edge there, so nothing is rounded there: round the outline joined with
 // that solid's own slice, then keep what lies in the outline.
+// Only the part as it was when the edge was rounded counts: what a cut had taken from the other solid by then is not in the way, and neither is
+// a solid that was added later.
+function stepof(nm) = let(n = (len(nm) > 3 && nm[len(nm) - 3] == "#") ? part_of(nm, 0, len(nm) - 3) : nm, k = [for (i = [0 : 1 : len(S) - 1]) if (S[i][0] == "feat" && S[i][1] == n) i]) len(k) > 0 ? k[0] : 0;
+BORN = [for (r = R) stepof(r[0])];
+function rimstep(i, m) = let(k = [for (h = R[i][13]) if (!isin(m, h[2])) stepof(h[0])]) len(k) > 0 ? max(k) : BORN[i];
+function cutsof(j, i, T) = [for (c = [j + 1 : 1 : len(R) - 1]) if (BORN[c] < T && rkind(R[c]) == 2 && boxmeet(truebox(R[c]), R[i][10]) && boxmeet(truebox(R[c]), R[j][10])) c];
 function buried(i) = let(r = R[i], L = (r[1] == "add" && len([for (m = r[6]) if (m[2] < 3) 1]) > 0) ? loops_of(r) : undef) is_undef(L) ? []
-  : [for (m = r[6]) if (m[2] < 3) let(z = m[0] - m[1] * 0.02, S = [for (j = [0 : 1 : len(R) - 1]) if (j != i && (R[j][1] == "add" || R[j][1] == "rev") && boxmeet(R[j][10], r[10])) j], B = len(S) == 0 ? [] : [for (P = L) for (k = [0 : len(P) - 1]) let(d = P[(k + 1) % len(P)] - P[k], ln = norm(d)) if (ln > 1e-3) let(q = (P[k] + P[(k + 1) % len(P)]) / 2 + [-d[1], d[0]] / ln * -0.05, w = fromsk(r[3], q, z)) len([for (j = S) if (inrec(R[j], w)) 1]) > 0 ? 1 : 0])
+  : [for (m = r[6]) if (m[2] < 3) let(z = m[0] - m[1] * 0.02, T = rimstep(i, m), S = [for (j = [0 : 1 : len(R) - 1]) if (j != i && BORN[j] < T && (R[j][1] == "add" || R[j][1] == "rev") && boxmeet(R[j][10], r[10])) [j, cutsof(j, i, T)]],
+        B = len(S) == 0 ? [] : [for (P = L) for (k = [0 : len(P) - 1]) let(d = P[(k + 1) % len(P)] - P[k], ln = norm(d)) if (ln > 1e-3) let(q = (P[k] + P[(k + 1) % len(P)]) / 2 + [-d[1], d[0]] / ln * -0.05, w = fromsk(r[3], q, z))
+          len([for (j = S) if (inrec(R[j[0]], w) && len([for (c = j[1]) if (R[c][1] == "cut" && incut(R[c], w)) 1]) == 0) 1]) > 0 ? 1 : 0])
       if (len(B) > 0 && max(B) == 1) z];
 BUR = [for (i = [0 : 1 : len(R) - 1]) buried(i)];
-module slice_of_others(i, z) { f = R[i][3]; m = mat(f); o = f[0];
+module slice_of_others(i, z) { f = R[i][3]; m = mat(f); o = f[0]; T = max([for (m = R[i][6]) if (m[2] < 3 && m[0] - m[1] * 0.02 == z) rimstep(i, m)]);
   projection(cut = true) translate([0, 0, -z]) multmatrix([[f[1][0], f[1][1], f[1][2], -o * f[1]], [f[2][0], f[2][1], f[2][2], -o * f[2]], [f[3][0], f[3][1], f[3][2], -o * f[3]], [0, 0, 0, 1]])
-    for (j = [0 : 1 : len(R) - 1]) if (j != i && (R[j][1] == "add" || R[j][1] == "rev") && boxmeet(R[j][10], R[i][10])) body(R[j]); }
+    for (j = [0 : 1 : len(R) - 1]) if (j != i && BORN[j] < T && (R[j][1] == "add" || R[j][1] == "rev") && boxmeet(R[j][10], R[i][10])) { C = cutsof(j, i, T); if (len(C) == 0) body(R[j]); else difference() { body(R[j]); for (c = C) tool(RD[c]); } } }
 module bodyi(i) { if (len(BUR[i]) == 0) body(RD[i]);
   else { at = function(m) m[2] < 3 ? m[0] - m[1] * 0.02 : undef;   // each end on its own: the other one may be free
     intersection() { body(upd(RD[i], 6, [for (m = RD[i][6]) if (!isin(at(m), BUR[i])) m]));

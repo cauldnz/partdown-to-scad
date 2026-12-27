@@ -67,6 +67,12 @@ def version_of(reader=here / "PartdownReader.scad"):
     return re.search(r'^READER_VERSION = "([^"]+)";', pathlib.Path(reader).read_text(), re.M)[1]
 
 
+def setting(name, reader=here / "PartdownReader.scad"):
+    """The name of a parameter's setting. The drawing code has names of its own, such as N and show, and those get a _ behind them."""
+    own = {"partdown", "parameters", "rims", "rim_step", "circle_sides", "show", "PI", "undef", "true", "false", "let", "for", "each", "if", "else", "module", "function", "use", "include", "assert", "echo"}
+    return name + "_" if name in own or re.search(rf"^{name} = ", pathlib.Path(reader).read_text(), re.M) else name
+
+
 def convert(text, title=None, by=None, licence=None, hide_notes=False, reader=here / "PartdownReader.scad"):
     """Returns the customiser's code, the parameters that people can change, and the ones that stay fixed."""
     text = text.replace("\r", ""); name = re.search(r'part\s+"([^"]+)"', text); every = params_of(text)
@@ -80,9 +86,9 @@ def convert(text, title=None, by=None, licence=None, hide_notes=False, reader=he
         # MakerWorld shows the name, then this line, so a label that only repeats the name is left out
         u = unit_name(p); label = "" if p.label.lower() == p.name.replace("_", " ") else p.label
         help_text = f"{label} ({u})" if label and u else label or (f"in {u}" if u else "")
-        head += [f"// {help_text}"] * bool(help_text) + [f"{p.name} = {g(p.value)}; // [" + (", ".join(f"{n}:{name[:1].upper() + name[1:]}" for n, name in sorted(p.choices.items())) if p.choices else f"{g(p.low)}:{g(step(p))}:{g(p.high)}") + "]"]
+        head += [f"// {help_text}"] * bool(help_text) + [f"{setting(p.name, reader)} = {g(p.value)}; // [" + (", ".join(f"{n}:{name[:1].upper() + name[1:]}" for n, name in sorted(p.choices.items())) if p.choices else f"{g(p.low)}:{g(step(p))}:{g(p.high)}") + "]"]
     quoted = text.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
-    typed = ', ", ", '.join(f'"{p.name} = ", {p.name}, "{" " + p.unit if p.unit else ""}"' for p in sliders)
+    typed = ', ", ", '.join(f'"{p.name} = ", {setting(p.name, reader)}, "{" " + p.unit if p.unit else ""}"' for p in sliders)
     code = pathlib.Path(reader).read_text(); mark = "/* [Hidden] */\n"; body = code[code.index(mark) + len(mark):]
 
     def swap(old, new):
@@ -91,7 +97,7 @@ def convert(text, title=None, by=None, licence=None, hide_notes=False, reader=he
         body = body.replace(old, new)
     # Whoever opens the customiser has sliders and no text, so the plate talks about those.
     swap("""lines = concat(["PARTDOWN READER CAN'T DRAW THIS PART", "", "Send a screenshot of this plate to your AI:", ""], ASK_ERR, ["", str("Partdown Reader ", READER_VERSION)]);""",
-         """lines = ["THESE SETTINGS DON'T WORK TOGETHER", "", "Go back to the ones it started with,", "then change one at a time."];""")
+         """lines = concat(["THESE SETTINGS DON'T WORK TOGETHER", ""], [for (e = NUMERR) each wrap1(e, 46)], len(NUMERR) > 0 ? [""] : [], ["Go back to the ones it started with,", "then change one at a time."]);""")
     if hide_notes: swap("if (len(WARN) > 0) warn_notes();", "")
     hidden = [mark.strip(), f'partdown = "{quoted}";', f"parameters = str({typed});" if sliders else 'parameters = "";', 'rims = "smooth"; rim_step = 0.2; circle_sides = 128;']
     return "\n".join(head) + "\n\n" + "\n".join(hidden) + "\n" + body, sliders, fixed
@@ -105,7 +111,7 @@ def set_params(text, values):
 
 
 def set_sliders(scad, values):
-    for n, v in values.items(): scad = re.sub(rf"^{n} = [^;]+;", f"{n} = {g(v)};", scad, count=1, flags=re.M)
+    for n, v in ((setting(n), v) for n, v in values.items()): scad = re.sub(rf"^{n} = [^;]+;", f"{n} = {g(v)};", scad, count=1, flags=re.M)
     return scad
 
 
@@ -146,7 +152,8 @@ def check(text, scad, sliders):
     kernel = bool(os.environ.get("PD_KERNEL"))
     if kernel:
         argv, sys.argv = sys.argv, ["scoreboard.py", "none"]; sys.path.insert(0, str(repo / "test"))
-        import numpy as np, scoreboard as sb
+        try: import numpy as np, igl, scoreboard as sb
+        except ModuleNotFoundError: sys.exit("Comparing with 3D Builds needs two more packages. Run: pip install numpy libigl")
         sys.argv = argv
     cases = check_cases(sliders)
     count = collections.Counter(); slowest = 0

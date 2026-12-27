@@ -1,0 +1,13 @@
+partdown 3
+part "Tab with a slanted end, a rounded rim, then a block" {
+  sketch tab_plan on yz(7 mm) { o = polygon([[18 mm, 3 mm], [28 mm, 14 mm], [28 mm, 24 mm], [18 mm, 24 mm]]) }
+  tab = extrude(tab_plan, 10 mm)
+  frame lean = place(origin: [0, 28 mm, 30 mm], z: [0, 1, 2], x: [1, 0, 0])
+  sketch taper_plan on lean { o = polygon([[12 mm, 10 mm], [18 mm, -10 mm], [30 mm, -10 mm], [30 mm, 10 mm]]) }
+  taper = cut(taper_plan, depth: 45 mm)
+  sketch plan on xy { o = rect(80 mm, 40 mm, corner: 6 mm) }
+  tray = extrude(plan, 20 mm)
+  rim = fillet(edges(tray.top, tray.sides), 2 mm)
+  sketch block_plan on yz(-45 mm) { o = rect(10 mm, 14 mm, center: [0, 13 mm]) }
+  block = extrude(block_plan, 10 mm)
+}
