@@ -9,8 +9,8 @@ use <BOSL2/threading.scad>
 /* [Your part] */
 // Paste your part here. Copy all of it from Claude
 partdown = "";
-// Optional. Change sizes without editing the text, for example: width = 60 mm, thick = 4 mm
-sizes = "";
+// Optional. Change parameters without editing the text, for example: width = 60 mm, holes = 6
+parameters = "";
 
 /* [Drawing] */
 // Rounded and beveled edges. Smooth is best. Try Steps only if a part fails to draw
@@ -45,7 +45,7 @@ EDGEMAX = 1200;   // above this the exact outline takes too long
 SHARP = 0.2588;   // sine of 15 degrees: a smaller turn is part of a curve
 
 // ---------------------------------------------------------------- characters
-C = concat(trim_part(plain(len(partdown) < 8 ? SAMPLE : partdown)), [32, 64, 32], plain(sizes), [32]);
+C = concat(trim_part(plain(len(partdown) < 8 ? SAMPLE : partdown)), [32, 64, 32], plain(parameters), [32]);
 N = len(C);
 function is_d(c) = is_num(c) && c >= 48 && c <= 57;
 function is_a(c) = is_num(c) && ((c >= 97 && c <= 122) || (c >= 65 && c <= 90) || c == 95);
@@ -1288,7 +1288,7 @@ ERR = concat(
   len([for (s = S) if (s[0] == "assembly") 1]) > 0 ? ["This is an assembly. Paste one part at a time."] : [],
   !HASPART ? ["No part found. Copy the whole part from Claude and paste it in."] : [],
   (HASPART && len([for (r = R) if (r[1] == "add" || r[1] == "rev" || r[1] == "addv") 1]) == 0 && len(FS[4]) == 0) ? ["Nothing to draw: no extrude or revolve was read."] : [],
-  len(BADSIZES) > 0 ? [str("sizes: no size called ", BADSIZES[0])] : [],
+  len(BADSIZES) > 0 ? [str("parameters: nothing is called ", BADSIZES[0])] : [],
   FS[4]);
 WARN = concat(FS[3],
   TEXTS > 0 ? ["Lettering without font: is drawn in bold print here, not as a thin line. Ask for font: sans, bold, serif or mono."] : [],

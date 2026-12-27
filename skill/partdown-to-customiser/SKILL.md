@@ -1,11 +1,11 @@
 ---
 name: partdown-to-customiser
-description: Turn a part designed in Claude's 3D Builds into a MakerWorld customiser, one OpenSCAD file with a slider for each size. Use when someone wants to publish a 3D Builds or Partdown design as a parametric or customisable MakerWorld model, asks for a .scad of it, or wants sliders for its sizes.
+description: Turn a part designed in Claude's 3D Builds into a MakerWorld customiser, one OpenSCAD file with a slider or a dropdown for each parameter. Use when someone wants to publish a 3D Builds or Partdown design as a parametric or customisable MakerWorld model, asks for a .scad of it, or wants sliders for its parameters.
 ---
 
 # 3D Builds part to MakerWorld customiser
 
-You hand over one `.scad` file with a slider for every `param` that has a range. The user uploads it to MakerWorld. The full guide for people is `docs/publish-a-customiser.md`.
+You hand over one `.scad` file with a slider or a dropdown for every `param` that has a range. The user uploads it to MakerWorld. The full guide for people is `docs/publish-a-customiser.md`.
 
 ## 1. Get the tools
 
@@ -21,11 +21,12 @@ Work on a copy of the part's text, `NAME.part.txt`, with one part in it: no asse
 
 Then look at each `param` as a stranger would:
 
-- **Sliders:** keep a range on the five or six sizes people will want to change. Take the range off the others.
+- **What to offer:** keep a range on the five or six parameters people will want to change: lengths, but also how many, what angle, which version, with or without. Take the range off the others.
 - **Names:** MakerWorld shows the name in bold and the label beside it. Rename `w` to `width`. Give each a label.
 - **Ranges:** both ends must build and be worth printing.
-- **Links:** sizes that belong together come from one `param` through `let`.
-- **More than one piece:** a `count` that picks the piece, `param piece: count = 0 in 0..1 "0 for the box, 1 for the lid"`, and lists indexed by it. `examples/box_with_lid.part.txt` shows how.
+- **Choices:** a `count` whose label names every number, `"Shape of the pegs: 0 round, 1 six-sided, 2 square"`, becomes a dropdown with those names. The design picks from a list, `[48, 6, 4][shape]`. `examples/peg_rail.part.txt` has a count, an angle, a choice and a yes or no.
+- **Links:** let one `param` drive the rest through `let`.
+- **More than one piece:** a choice that picks the piece, `param piece: count = 0 in 0..1 "Which piece: 0 box, 1 lid"`, and lists indexed by it. `examples/box_with_lid.part.txt` shows how.
 - **Way up:** the part is drawn as written. Turn it so that it prints flat side down.
 
 If you change the design, not just names and ranges, build it in 3D Builds again and tell the user what changed.
@@ -40,18 +41,18 @@ Ask the user for the name and the licence if you don't have them.
 
 - `BAD`: rewrite the step it names, using `docs/supported.md`.
 - `note:` something is drawn differently from 3D Builds. Rewrite the step. Use `--hide-notes` only when the user has seen the difference and is happy.
-- `NARROW THE RANGE`: 3D Builds can't build that size. Bring that end in.
+- `NARROW THE RANGE`: 3D Builds can't build that. Bring that end in.
 - `CLASH`: two ends don't work together. Narrow one if people are likely to go there, or limit it with `min` or `max` in a `let`.
-- `NOT ONE PART`: the text needs another file. Put its sizes in as `param`s.
-- Compare the size on the first line with the part in 3D Builds: they agree within 0.1 mm.
+- `CAN'T BUILD`: the text doesn't build as it is. If it needs another file, put that file's values in as `param`s.
+- Compare the overall size on the first line with the part in 3D Builds: they agree within 0.1 mm.
 
-Without `PD_KERNEL` the check shows that every size draws, not that it matches. So build the part in 3D Builds at both ends of each slider as well, or set `PD_KERNEL` as in `docs/testing.md` and the check does it for you.
+Without `PD_KERNEL` the check shows that everything draws, not that it matches. So build the part in 3D Builds at both ends of each slider as well, or set `PD_KERNEL` as in `docs/testing.md` and the check does it for you.
 
-Don't hand over a file while any line says `BAD`, `NARROW THE RANGE` or `NOT ONE PART`.
+Don't hand over a file while any line says `BAD`, `NARROW THE RANGE` or `CAN'T BUILD`.
 
 ## 4. Hand it over
 
-Give the user the `.scad`, a list of its sliders, and these steps:
+Give the user the `.scad`, a list of what people can change, and these steps:
 
 1. Try it privately: makerworld.com, Parametric Model Maker, **Creator Portal**, **Open SCAD File**.
 2. Print one and take three photos. MakerWorld asks for them.

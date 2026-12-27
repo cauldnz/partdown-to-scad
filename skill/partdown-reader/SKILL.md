@@ -15,7 +15,7 @@ is to hand over a part inside that subset, and to rewrite a part when the reader
 - Give it as plain text in one code block, so the user can copy all of it with the copy button. The reader ignores
   any chat text copied along with the part.
 - Leave comments out if you can. Line breaks are lost in the text box, so the reader has to work out where a comment ends.
-- Keep every `param`: the reader has a second box, `sizes`, where the user types `width = 60 mm, thick = 4 mm`.
+- Keep every `param`: the reader has a second box, `parameters`, where the user types `width = 60 mm, holes = 6`.
 - A `row` needs a count of 2 or more in 3D Builds. For a count the user may set to 1, use `grid(center:, count: [1, n], step:)`.
 - Say which way up it prints. The reader draws the part as written; it does not turn it for the bed.
 

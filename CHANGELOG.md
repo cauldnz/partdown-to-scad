@@ -3,9 +3,12 @@
 ## Unreleased
 
 - New: a guide from a 3D Builds design to a MakerWorld customiser ([docs/publish-a-customiser.md](docs/publish-a-customiser.md)), and a skill that lets Claude do the conversion.
-- Fixed: the converter left out the slider after any size that has no label. It now makes one for every size with a range, in any length or angle unit, and names the sizes that get none (#21).
+- New: a parameter that is a choice, such as `"Shape of the pegs: 0 round, 1 six-sided, 2 square"`, becomes a dropdown (#25).
+- New: an example with a count, an angle, a choice and a yes or no (`examples/peg_rail.part.txt`).
+- Changed: the reader's second box is called `parameters`. It was `sizes`.
+- Fixed: the converter left out the slider after any parameter that has no label. It now makes one for every parameter with a range, in any length or angle unit, and names the ones that stay fixed (#21).
 - New: `partdown2scad.py --check` works without 3D Builds. It draws both ends of every slider, then all of them at their lowest and highest. With the 3D Builds kernel it compares each one too, and says which range to narrow.
-- New: a customiser made by the converter tells people to change a size back when sizes don't work together.
+- New: a customiser made by the converter tells people to go back a step when settings don't work together.
 - New: `test/convert.py` tests the converter.
 
 ## 2026-12-27, third release
