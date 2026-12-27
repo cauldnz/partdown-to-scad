@@ -49,7 +49,7 @@ C = concat(trim_part(plain(len(partdown) < 8 ? SAMPLE : partdown)), [32, 64, 32]
 N = len(C);
 function is_d(c) = is_num(c) && c >= 48 && c <= 57;
 function is_a(c) = is_num(c) && ((c >= 97 && c <= 122) || (c >= 65 && c <= 90) || c == 95);
-function sw(i, s) = let(k = [for (c = s) ord(c)]) len([for (j = [0 : len(k) - 1]) if (C[i + j] != k[j]) 1]) == 0;
+function sw(i, s) = C[i] != ord(s[0]) ? false : let(k = [for (c = s) ord(c)]) len([for (j = [0 : len(k) - 1]) if (C[i + j] != k[j]) 1]) == 0;
 function wend(i) = (i < N && (is_a(C[i]) || is_d(C[i]))) ? wend(i + 1) : i;
 function sksp(i) = (i < N && C[i] == 32) ? sksp(i + 1) : i;
 // does a statement start at i? Used to find where a comment ends when the line breaks are gone
@@ -1239,21 +1239,25 @@ function ways(P, lo, hi, round) = let(F = facing(P, round), U = way(F[0], F[1], 
 // itself, so a thin place between two pockets may come apart. A pocket's open side is moved well clear of the hull.
 function pockets(P) = let(n = len(P), H = qs(hull2d_path(P)), m = len(H), b = bbp(P), w = norm(b[1] - b[0])) concat([[for (h = H) P[h]]],
   [for (i = [0 : m - 1]) let(k = H[i], j = i == m - 1 ? H[0] + n : H[i + 1]) if (j > k + 1) let(d = u2(P[j % n] - P[k]), o = [d[1], -d[0]] * w) concat([for (v = [k : j]) P[v % n]], [P[j % n] + o, P[k] + o])]);
-// [is it an outside outline, its rings as (height, points)] for every outline, or undef when the skin can't be used
+// [first band, last band, for every outline [is it an outside one, its rings as (height, points)]], or undef when the skin can't be used. Where the
+// outline can't be moved all the way (an arm as thin as its two rounds), the bands that go furthest are left to roof() and the skin does the rest
 function skin(r, grow, zs) = (len(r[6]) == 0 || rims == "steps" || HAIR > 1 || !isin(r[2][0], ["sk", "t", "pp", "c"])) ? undef
   : let(L0 = r[2][0] == "c" ? [for (c = r[2][1]) circ_pts(c, r[2][2] / 2)] : loops_of(r)) (is_undef(L0) || len([for (P = L0) each P]) > 1500) ? undef
   : let(L = [for (P = L0) unstep(P)], out = [for (P = L) area2(P) > 0], f = function(z) -grow * (inset(r[6], z) - inset(r[6], z, 1)),
-      B = [for (i = [0 : len(zs) - 2]) [f(zs[i] + 1e-6), f(zs[i + 1] - 1e-6)]], e = [for (b = B) each b], lo = min(e), hi = max(e),
-      G = concat([[zs[0], B[0][0]]], [for (i = [0 : len(B) - 1]) each concat([[zs[i + 1], B[i][1]]], i < len(B) - 1 && abs(B[i][1] - B[i + 1][0]) > 0.002 ? [[zs[i + 1], B[i + 1][0]]] : [])]))
+      B = [for (i = [0 : len(zs) - 2]) [f(zs[i] + 1e-6), f(zs[i + 1] - 1e-6)]], deep = [for (b = B) max(abs(b[0]), abs(b[1]))], T = uniq(qs(deep)), n = len(T))
     // a solid inside the hole of another one is not for this
     (!isin(true, out) || (len([for (o = out) if (o) 1]) > 1 && len([for (i = [0 : len(L) - 1]) if (!out[i]) for (j = [0 : len(L) - 1]) if (out[j] && inpoly(L[i], L[j][0])) 1]) > 0)) ? undef
+    : let(a = skinto(r, zs, L, out, B, deep, T[n - 1])) !is_undef(a) || n < 3 ? a : let(b = skinto(r, zs, L, out, B, deep, T[n - 2])) !is_undef(b) || n < 4 ? b : skinto(r, zs, L, out, B, deep, T[n - 3]);
+function skinto(r, zs, L, out, B, deep, cap) = let(I = [for (i = [0 : len(B) - 1]) if (deep[i] < cap + 1e-5) i], i0 = I[0], i1 = I[len(I) - 1], e = [for (i = I) each B[i]], lo = min(e), hi = max(e),
+      G = concat([[zs[i0] - (i0 > 0 ? 0.001 : 0), B[i0][0]]], [for (i = [i0 : i1]) each concat([[zs[i + 1], B[i][1]]], i < i1 && abs(B[i][1] - B[i + 1][0]) > 0.002 ? [[zs[i + 1], B[i + 1][0]]] : [])]))
+    i1 - i0 != len(I) - 1 ? undef
     // what runs into another outline is right all the same: two solids are joined, and holes are taken off one after another
     : let(wy = function(P) ways(P, min(0, lo), max(0, hi), r[1] == "flare" ? 1 : 0),
         A = [for (i = [0 : len(L) - 1]) let(w = wy(L[i])) each !is_undef(w) || !out[i] || lo < -1e-4 || len([for (o = out) if (o) 1]) > 1 ? [[out[i], w]] : let(H = pockets(L[i])) [for (k = [0 : len(H) - 1]) [k == 0, wy(H[k])]]])
     len([for (q = A) if (is_undef(q[1])) 1]) > 0 ? undef
-    : [for (q = A) let(U = q[1][0], V = q[1][1], pt = function(z, e) let(W = e < 0 ? U : V, Q = wayat(W, e)) [z, [for (m = waymap(W, e)) Q[m]]]) [q[0], [for (k = [0 : len(G) - 1]) let(a = G[k], b = G[k + 1])
+    : [i0, i1, [for (q = A) let(U = q[1][0], V = q[1][1], pt = function(z, e) let(W = e < 0 ? U : V, Q = wayat(W, e)) [z, [for (m = waymap(W, e)) Q[m]]]) [q[0], [for (k = [0 : len(G) - 1]) let(a = G[k], b = G[k + 1])
         each concat([pt(a[0], a[1])], k == len(G) - 1 ? [] : let(W = a[1] + b[1] < 0 ? U : V, x = abs(a[1]), y = abs(b[1]), T = [for (s = W) if (s[0] > min(x, y) + 1e-3 && s[0] < max(x, y) - 1e-3) s[0]], n = len(T))
-          [for (h = [0 : 1 : n - 1]) let(t = T[x < y ? h : n - 1 - h]) pt(a[0] + (b[0] - a[0]) * (t - x) / (y - x), a[1] + b[1] < 0 ? -t : t)])]]];
+          [for (h = [0 : 1 : n - 1]) let(t = T[x < y ? h : n - 1 - h]) pt(a[0] + (b[0] - a[0]) * (t - x) / (y - x), a[1] + b[1] < 0 ? -t : t)])]]]];
 // points that lie on each other count as the first of them
 function firsts(P) = let(n = len(P), F = [for (i = 0, k = 0; i < n; i = i + 1, k = i < n && norm(P[i] - P[i - 1]) > 1e-5 ? i : k) k]) norm(P[0] - P[n - 1]) > 1e-5 ? F : [for (k = F) k == F[n - 1] ? 0 : k];
 module stack(G) { n = len(G[0][1]); m = len(G); F = [for (g = G) firsts(g[1])]; polyhedron([for (g = G) for (q = g[1]) [q[0], q[1], g[0]]],
@@ -1263,8 +1267,8 @@ module skinned(K) { difference() { for (k = K) if (k[0]) stack(k[1]);
     for (k = K) if (!k[0]) let(G = k[1], m = len(G)) stack([for (g = concat([[G[0][0] - 1, G[0][1]]], G, [[G[m - 1][0] + 1, G[m - 1][1]]])) [g[0], [for (i = [len(g[1]) - 1 : -1 : 0]) g[1][i]]]]); } }
 module slab(r, grow) {
   zs = zlist(r[4], r[5], r[6]); K = skinof(r, grow, zs);
-  if (!is_undef(K)) multmatrix(mat(r[3])) skinned(K);
-  else multmatrix(mat(r[3])) for (i = [0 : len(zs) - 2]) {
+  if (!is_undef(K)) multmatrix(mat(r[3])) skinned(K[2]);
+  multmatrix(mat(r[3])) for (i = [0 : len(zs) - 2]) if (is_undef(K) || i < K[0] || i > K[1]) {
     z0 = zs[i]; z1 = zs[i + 1]; h = z1 - z0;
     ov = i > 0 ? 0.001 : 0;   // bands overlap a little, or a film is left between them
     if (rims == "steps") { z = (z0 + z1) / 2; translate([0, 0, z0 - ov]) linear_extrude(h + ov) flat2(r, grow * (inset(r[6], z) - inset(r[6], z, 1))); }
