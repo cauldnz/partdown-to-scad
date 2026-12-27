@@ -239,6 +239,7 @@ function vbad(n, b = []) = let(t = n[0])
 BADSIZES = [for (o = OVS) if (is_undef(fnd(o[0], E)) || len([for (s = S) if (s[0] == "param" && s[1] == o[0]) 1]) == 0) o[0]];
 
 // ---------------------------------------------------------------- flat shapes
+EDGED = len([for (s = S) if (s[0] == "feat" && s[2][0] == "c" && (s[2][1] == "fillet" || s[2][1] == "chamfer")) 1]) > 0;   // is any edge rounded?
 // a sketch: [name, plane, shapes with every round() worked out, its at, the shapes that are drawn, the shapes as written]
 SK = [for (s = S) if (s[0] == "sketch") let(bad = [for (q = s[3]) each badshape(q[1], s[3])], p = len(bad) > 0 ? s[3] : prepall(s[3]), u = used(s[3]))
   [s[1], s[2], p, s[4], [for (q = p) if (!isin(q[0], u)) q], s[3], bad]];
@@ -408,11 +409,16 @@ function loops(c) = c[0] == "u" ? undef : c[0] == "eo" ? [for (P = c[1]) tidy(P)
           X = [for (e = R8[k]) let(near = [for (j = mine) if (overlap(e, B[j])) for (f = R8[j]) if (overlap(e, f)) for (h = [f[0] : f[1]]) if (overlap(e, G[j][h])) [G[j][h], j == k ? h : -9]])
             for (i = [e[0] : e[1]]) let(g = E[i]) crossings(g, [for (q = near) if (overlap(g, q[0])) [q[0], q[1] == i || q[1] == (i + 1) % n || q[1] == (i + n - 1) % n]])])
         each [for (i = 0, W = n > 0 ? edgepieces(c, E[0], X[0], undef) : undef; i < n; i = i + 1, W = i < n ? edgepieces(c, E[i], X[i], X[i - 1][2] || X[i - 1][3] ? undef : W[1]) : undef) each W[0]]],
-      // pieces that lie on each other come from edges that run along one another
-      pcs = [for (i = [0 : 1 : len(pcs0) - 1]) if (!pcs0[i][2] || len([for (j = [0 : 1 : i - 1]) if (pcs0[j][2] && norm(pcs0[j][0] - pcs0[i][0]) + norm(pcs0[j][1] - pcs0[i][1]) < 1e-3) 1]) == 0) pcs0[i]], m = len(pcs),
-      nxt = [for (i = [0 : 1 : m - 1]) let(e = pcs[i][1], x0 = e[0] - 1e-3, x1 = e[0] + 1e-3) (i + 1 < m && norm(pcs[i + 1][0] - e) < 1e-3) ? i + 1 : (i > 0 && norm(pcs[i - 1][0] - e) < 1e-3) ? i - 1
-        : [for (j = [0 : m - 1]) if (pcs[j][0][0] > x0 && pcs[j][0][0] < x1 && norm(pcs[j][0] - e) < 1e-3) j][0]])
-    (len(pcs) == 0 || isin(undef, nxt)) ? undef : [for (l = loopw(pcs, nxt, [for (i = [0 : len(pcs) - 1]) i])) if (len(l) > 2) tidy(l)];
+      pcs = onceonly(pcs0), nxt = linked(pcs))
+    len(pcs) == 0 ? undef : !isin(undef, nxt) ? [for (l = loopw(pcs, nxt, [for (i = [0 : len(pcs) - 1]) i])) if (len(l) > 2) tidy(l)]
+    // where two sides all but touch (a line that runs into a curve) a scrap can be left over: look closer, and take the result only when it links up one to one
+    : let(p2 = onceonly([for (q = pcs0) let(d = q[1] - q[0], l = norm(d), v = [-d[1], d[0]] / l * 2e-6, m = (q[0] + q[1]) / 2) if (l > 5e-4 && memb(c, m + v) && !memb(c, m - v)) q]), n2 = linked(p2))
+      len(p2) == 0 || isin(undef, n2) || uniq(qs(n2)) != [for (i = [0 : len(p2) - 1]) i] ? undef : [for (l = loopw(p2, n2, [for (i = [0 : len(p2) - 1]) i])) if (len(l) > 2) tidy(l)];
+// pieces that lie on each other come from edges that run along one another
+function onceonly(pcs0) = [for (i = [0 : 1 : len(pcs0) - 1]) if (!pcs0[i][2] || len([for (j = [0 : 1 : i - 1]) if (pcs0[j][2] && norm(pcs0[j][0] - pcs0[i][0]) + norm(pcs0[j][1] - pcs0[i][1]) < 1e-3) 1]) == 0) pcs0[i]];
+// the piece that goes on from the end of each one
+function linked(pcs) = let(m = len(pcs)) [for (i = [0 : 1 : m - 1]) let(e = pcs[i][1], x0 = e[0] - 1e-3, x1 = e[0] + 1e-3) (i + 1 < m && norm(pcs[i + 1][0] - e) < 1e-3) ? i + 1 : (i > 0 && norm(pcs[i - 1][0] - e) < 1e-3) ? i - 1
+        : [for (j = [0 : m - 1]) if (pcs[j][0][0] > x0 && pcs[j][0][0] < x1 && norm(pcs[j][0] - e) < 1e-3) j][0]];
 // eight edges in a row lie close together, so whole rows are passed over by the box around them: [first, last, box]
 function runs8(E) = len(E) == 0 ? [] : [for (i = [0 : 8 : len(E) - 1]) let(z = min(i + 7, len(E) - 1), Q = [for (k = [i : z]) E[k]]) [i, z, min([for (q = Q) q[2]]), max([for (q = Q) q[3]]), min([for (q = Q) q[4]]), max([for (q = Q) q[5]])]];
 function overlap(g, h) = h[2] <= g[3] && h[3] >= g[2] && h[4] <= g[5] && h[5] >= g[4];
@@ -467,9 +473,17 @@ function roundnode(tree, r, shapes, kind = 1) = let(c = comp(tree, shapes), L0 =
     : ["rnd", tree, [for (k = K) for (v = k) if (!v[4] && v[3] > 0 && !v[5]) let(q = cp(v), o = v[0] - u2(u2(v[1] - v[0]) + u2(v[2] - v[0])) * 0.01) concat([o], q)],
         [for (k = K) for (v = k) if (!v[4] && v[3] > 0 && v[5]) let(q = cp(v), o = v[0] - u2(u2(v[1] - v[0]) + u2(v[2] - v[0])) * 0.01) concat([o], q)],
         [for (k = K) for (v = k) if (v[4]) let(f = min(1, v[3] / v[6]), q = r * f) [v[0], min(3 * q, 1.3 * max(v[6] * f, q * 0.5)), v[5], q]], r];   // two rounds that share a short side both shrink
+// offset(shape, d) as points, or undef. Corners open into arcs on the side they move to, as OpenSCAD's own offset(r = d) does.
+function offsetnode(tree, d, shapes) = let(L0 = loops(comp(tree, shapes))) (is_undef(L0) || !is_num(d)) ? undef
+  : let(L = [for (P = L0) unstep(P)], out = [for (P = L) area2(P) > 0], one = len([for (o = out) if (o) 1]) == 1, fan = d > 0 ? 1 : -1,
+      pts = function(P) let(F = facing(P, fan), W = way(F[0], F[1], -d)) is_undef(W) || !wayok(W, P, -d) ? undef : wayat(W, -d),
+      A = [for (i = [0 : len(L) - 1]) let(q = pts(L[i])) each !is_undef(q) || d > 0 || !out[i] || !one ? [[out[i], q]] : let(H = pockets(L[i])) [for (k = [0 : len(H) - 1]) [k == 0, pts(H[k])]]])
+    !isin(true, out) || (!one && isin(false, out)) || len([for (q = A) if (is_undef(q[1])) 1]) > 0 ? undef
+    : let(H = [for (q = A) if (!q[0]) pnode(q[1])], S = ["+", [for (q = A) if (q[0]) pnode(q[1])]], Z = loops(len(H) == 0 ? (len(S[1]) == 1 ? S[1][0] : S) : ["-", S, ["+", H]])) is_undef(Z) ? undef : ["eo", Z];
 function prep(n, shapes) = let(t = n[0]) t == "b" ? ["b", n[1], prep(n[2], shapes), prep(n[3], shapes)]
   : (t == "c" && n[1] == "round") ? roundnode(prep(pa(n[2], 0), shapes), a1(n[2]), shapes)
-  : (t == "c" && isin(n[1], ["move", "turn", "mirror", "offset", "repeat", "spin"])) ? ["c", n[1], [for (i = [0 : len(n[2]) - 1]) i == 0 ? ["p", prep(n[2][0][1], shapes)] : n[2][i]]] : n;
+  : (t == "c" && n[1] == "offset") ? (let(q = prep(pa(n[2], 0), shapes), z = EDGED ? offsetnode(q, a1(n[2]), shapes) : undef) is_undef(z) ? ["c", "offset", [["p", q], n[2][1]]] : z)
+  : (t == "c" && isin(n[1], ["move", "turn", "mirror", "repeat", "spin"])) ? ["c", n[1], [for (i = [0 : len(n[2]) - 1]) i == 0 ? ["p", prep(n[2][0][1], shapes)] : n[2][i]]] : n;
 function prepall(raw, i = 0, acc = []) = i >= len(raw) ? acc : prepall(raw, i + 1, concat(acc, [[raw[i][0], prep(raw[i][1], acc)]]));
 function hasnode(n, k) = n[0] == k || (n[0] == "b" && (hasnode(n[2], k) || hasnode(n[3], k))) || (n[0] == "c" && len(n[2]) > 0 && n[2][0][0] == "p" && hasnode(n[2][0][1], k));
 // spread(shape, step:, margin:): the points of a grid that lie in a shape
@@ -500,7 +514,6 @@ function sktree(i) = let(d = SK[i][4]) len(d) == 1 ? d[0][1] : sumtree(d, len(d)
 function sumtree(d, k) = k == 0 ? d[0][1] : ["b", "+", sumtree(d, k - 1), d[k][1]];
 // Every sketch as polygons, and as loops, worked out once: rounding asks for them again and again. The loops cost most, so only a part with
 // rounded or beveled edges has them made up front.
-EDGED = len([for (s = S) if (s[0] == "feat" && s[2][0] == "c" && (s[2][1] == "fillet" || s[2][1] == "chamfer")) 1]) > 0;
 COMPS = [for (i = [0 : 1 : len(SK) - 1]) len(SK[i][6]) > 0 ? ["u"] : comp(sktree(i), SK[i][2])];
 LOOPS = [for (c = COMPS) EDGED ? loops(c) : undef];
 function sk_loops(i) = EDGED ? LOOPS[i] : loops(COMPS[i]);
@@ -1218,8 +1231,8 @@ function wayok(W, P, e) = abs(e) < 1e-4 || (let(Q = wayat(W, e), M = waymap(W, e
     C = len(M) == n ? [] : [for (h = [0 : 1 : len(M) - 1]) if (h > 0 ? M[h] == M[h - 1] : M[h] == M[len(M) - 1]) M[h]])
   len([for (i = [0 : 8 : n - 1]) let(z = min(i + 7, n - 1), q = [for (k = [i : z]) Q[k]], b = bbp(q), box = [0, 0, b[0][0], b[1][0], b[0][1], b[1][1]], S = [for (f = R8) if (overlap(box, f)) for (h = [f[0] : f[1]]) if (overlap(box, E[h])) E[h]])
       for (k = [i : z]) let(v = Q[k], d = min(concat([1e9], [for (g = S) if (v[0] >= g[2] && v[0] <= g[3] && v[1] >= g[4] && v[1] <= g[5]) segdist(v, g[0], g[1])]))) if (d < t - 1e-4 - t * 1e-3 - (len(C) > 0 ? 0.01 : 0) || (d > t + 0.02 && isin(k, C))) 1]) == 0);
-// the sides of an outline and the way they face. round: a corner that points out opens into an arc as it moves out
-function facing(P, round = false) = let(n = len(P), N = [for (i = [0 : n - 1]) let(d = u2(P[(i + 1) % n] - P[i])) [-d[1], d[0]]], K = [for (i = [0 : n - 1]) let(a = N[(i + n - 1) % n], b = N[i], w = atan2(cross(a, b), a * b)) !round || w < 5 ? 0 : ceil(w / 3.75)])
+// the sides of an outline and the way they face. round 1: a corner that points out opens into an arc as it moves out, -1: one that points in, moving in
+function facing(P, round = 0) = let(n = len(P), N = [for (i = [0 : n - 1]) let(d = u2(P[(i + 1) % n] - P[i])) [-d[1], d[0]]], K = [for (i = [0 : n - 1]) let(a = N[(i + n - 1) % n], b = N[i], w = atan2(cross(a, b), a * b)) round * w < 10 ? 0 : ceil(abs(w) / 3.75)])
   [[for (i = [0 : n - 1]) for (k = [0 : K[i]]) P[i]], [for (i = [0 : n - 1]) for (k = [0 : K[i]]) k == K[i] ? N[i] : let(w = atan2(cross(N[(i + n - 1) % n], N[i]), N[(i + n - 1) % n] * N[i])) rot2(N[(i + n - 1) % n], w * (k + 0.5) / K[i])]];
 function ways(P, lo, hi, round) = let(F = facing(P, round), U = way(F[0], F[1], lo), V = way(F[0], F[1], hi)) is_undef(U) || is_undef(V) || !wayok(U, P, lo) || !wayok(V, P, hi) ? undef : [U, V];
 // An outline as its convex hull and the pockets to take off it. When it gets smaller the hull gets smaller and the pockets larger, each by
@@ -1235,7 +1248,7 @@ function skin(r, grow, zs) = (len(r[6]) == 0 || rims == "steps" || HAIR > 1 || !
     // a solid inside the hole of another one is not for this
     (!isin(true, out) || (len([for (o = out) if (o) 1]) > 1 && len([for (i = [0 : len(L) - 1]) if (!out[i]) for (j = [0 : len(L) - 1]) if (out[j] && inpoly(L[i], L[j][0])) 1]) > 0)) ? undef
     // what runs into another outline is right all the same: two solids are joined, and holes are taken off one after another
-    : let(wy = function(P) ways(P, min(0, lo), max(0, hi), r[1] == "flare"),
+    : let(wy = function(P) ways(P, min(0, lo), max(0, hi), r[1] == "flare" ? 1 : 0),
         A = [for (i = [0 : len(L) - 1]) let(w = wy(L[i])) each !is_undef(w) || !out[i] || lo < -1e-4 || len([for (o = out) if (o) 1]) > 1 ? [[out[i], w]] : let(H = pockets(L[i])) [for (k = [0 : len(H) - 1]) [k == 0, wy(H[k])]]])
     len([for (q = A) if (is_undef(q[1])) 1]) > 0 ? undef
     : [for (q = A) let(U = q[1][0], V = q[1][1], pt = function(z, e) let(W = e < 0 ? U : V, Q = wayat(W, e)) [z, [for (m = waymap(W, e)) Q[m]]]) [q[0], [for (k = [0 : len(G) - 1]) let(a = G[k], b = G[k + 1])
