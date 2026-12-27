@@ -1,0 +1,9 @@
+partdown 3
+part "Foot square corners" {
+  material "PETG"
+  sketch p on xy { o = rect(40 mm, 30 mm, center: [0, 15 mm]) }
+  plate = extrude(p, 4 mm)
+  sketch t on xy { o = rect(10 mm, 3 mm, center: [0, 1.5 mm]) }
+  tab = extrude(t, 12 mm)
+  root = fillet(edges(tab.sides, plate.top, concave), 2 mm)
+}

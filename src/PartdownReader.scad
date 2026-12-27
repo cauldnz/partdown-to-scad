@@ -848,8 +848,8 @@ function esum(e) = (e[0] == "b" && e[1] == "+") ? concat(esum(e[2]), esum(e[3]))
 function mkedge(name, kind, a, recs) = let(what = kind == 1 ? "rounded edge" : "beveled edge", size = a1(a), extra = [for (x = a) if (x[0] == "k" && x[1] != "run_on") x[1]],
     sharp = function(why) [recs, [str(name, ": ", what, " left sharp (", why, ")")]])
   len(extra) > 0 ? sharp(str(extra[0], ": is not read here")) : is_list(size) ? sharp("two sizes on one edge") : !is_num(size) ? sharp("its size can't be worked out") : size <= 0 ? [recs, []]
-  : let(q = edgeall(name, kind, size, what, esum(pa(a, 0)), recs, []))
-    [[for (i = [0 : 1 : len(q[0]) - 1]) let(r = q[0][i], o = recs[i]) (i < len(recs) && r[0] == o[0] && (r[2] != o[2] || r[6] != o[6] || r[11] != o[11] || r[12] != o[12])) ? upd(r, 13, concat(r[13], [[name, o[2], o[6], o[11], o[12]]])) : r], q[1]];
+  : let(q = edgeall(name, kind, size, what, esum(pa(a, 0)), recs, []), over = len([for (i = [len(recs) : 1 : len(q[0]) - 1]) if (q[0][i][1] == "flare" && q[0][i][9][2] == "over") 1]) > 0)
+    [[for (i = [0 : 1 : len(q[0]) - 1]) let(r = q[0][i], o = recs[i]) (i < len(recs) && r[0] == o[0] && (r[2] != o[2] || r[6] != o[6] || r[11] != o[11] || r[12] != o[12])) ? upd(r, 13, concat(r[13], [[name, o[2], o[6], o[11], o[12]]])) : r], over ? concat(q[1], [str(name, ": its foot stops where it reaches an edge that is already rounded")]) : q[1]];
 // Straight edges picked with near: a point. The kernel rounds only the stretch that the point lies on, so the new wedges end where it does.
 function trimto(p, recs, was) = let(M0 = [for (i = [0 : 1 : len(recs) - 1]) let(r = recs[i], n = i < len(was) ? len(was[i][11]) : 0) if (is_list(r[11]) && len(r[11]) > n) [i, n]])
   len(M0) == 0 ? recs : let(w = recs[M0[0][0]][11][M0[0][1]], o = w[0][0], ax = w[0][3], cutter = recs[M0[0][0]][1] == "cut",
@@ -1046,7 +1046,14 @@ function rimon(name, kind, s, r, a, ff, own, want, how, flags) = let(fr = r[3], 
 // a rounded or beveled foot where a feature stands on a flat face, cut off at the edge of that face
 function flare(name, kind, s, prof, fr, t, way, a, ff) = let(foot = sameaxis(a[3], ff) && a[1] == "add" ? [a[2], a[3]] : a[1] == "add" ? sideface(a, ff) : undef)
   is_undef(foot) ? "where a feature meets a turned or slanted face"
-  : ["new", [[name, "flare", prof, fr, way > 0 ? t - 0.005 : t - s, way > 0 ? t + s : t + 0.005, [[t, -way, kind, s]], 0, false, foot, [[undef, undef, undef], [undef, undef, undef]], []]]];
+  : let(soft = sameaxis(a[3], ff) ? softrim(a, ff) : 0, over = soft > 0 && footreaches(prof, fr, s, a, soft))
+    ["new", [[name, "flare", prof, fr, way > 0 ? t - 0.005 : t - s, way > 0 ? t + s : t + 0.005, [[t, -way, kind, s]], 0, false, over ? [["in", foot[0], soft], foot[1], "over"] : foot, [[undef, undef, undef], [undef, undef, undef]], []]]];
+// The rim of that face may be rounded or beveled already. The kernel then rolls the foot down over it, which this reader can't draw, so the
+// foot stops where the rounding begins, with a note. softrim: how far in the rounding comes. footreaches: does the foot get that far?
+function softrim(a, ff) = let(t = (ff[0] - a[3][0]) * a[3][3], way = ff[3] * a[3][3] > 0 ? 1 : -1) max(concat([0], [for (m = a[6]) if (m[2] < 3 && m[1] == way && abs(m[0] - t) < 0.01) m[3]],
+  [for (w = a[11]) if (max(w[0][1] * ff[3], w[0][2] * ff[3]) > 0.9999 && abs((w[0][0] - ff[0]) * ff[3]) < 0.01) w[2]]));
+function footreaches(prof, fr, s, a, soft) = let(L = loops_of([0, 0, prof]), O = loops_of(a)) is_undef(L) || is_undef(O) ? true
+  : len([for (P = L) let(D = vdirs(P)) for (i = [0 : len(P) - 1]) let(q = tosk(a[3], fromsk(fr, is_undef(D[i]) ? P[i] : P[i] - D[i] * s))) if (!inloops(a, q) || min([for (U = O) for (j = [0 : len(U) - 1]) segdist(q, U[j], U[(j + 1) % len(U)])]) < soft + 0.01) 1]) > 0;
 // the rectangle that a side of an extrude makes in its own plane: [profile, frame]
 function sideface(a, ff) = let(sg = facesegs(a, ff)) (is_undef(sg) || len(sg) != 1) ? undef : let(P = [for (q = [[0, 4], [1, 4], [1, 5], [0, 5]]) tosk(ff, fromsk(a[3], sg[0][q[0]], a[q[1]]))]) [["pp", P], ff];
 // sides of a record's outline that lie in the plane ff, as [start, end, start is a sharp corner, end is, angle inside at the start, at the end]
@@ -1192,7 +1199,7 @@ function canmove(L, DD, e) = abs(e) < 1e-4 || (let(Q = [for (i = [0 : len(L) - 1
   && len([for (P = L) for (j = [0 : len(P) - 1]) let(a = P[j], b = P[(j + 1) % len(P)], x0 = min(a[0], b[0]) - t, x1 = max(a[0], b[0]) + t, y0 = min(a[1], b[1]) - t, y1 = max(a[1], b[1]) + t)
       for (q = Q) for (v = q) if (v[0] > x0 && v[0] < x1 && v[1] > y0 && v[1] < y1 && segdist(v, a, b) < t) 1]) == 0);
 // [loops, their directions, rings as (height, how far the outline moves in)], or undef when the skin can't be used
-function skin(r, grow, zs) = (len(r[6]) == 0 || rims == "steps" || r[1] == "flare" || HAIR > 1 || !isin(r[2][0], ["sk", "t", "pp", "c"])) ? undef
+function skin(r, grow, zs) = (len(r[6]) == 0 || rims == "steps" || HAIR > 1 || !isin(r[2][0], ["sk", "t", "pp", "c"])) ? undef
   : let(L = r[2][0] == "c" ? [for (c = r[2][1]) circ_pts(c, r[2][2] / 2)] : loops_of(r)) (is_undef(L) || len([for (P = L) each P]) > 600) ? undef
   : let(out = [for (P = L) if (area2(P) > 0) 1], DD = [for (P = L) vdirs(P)], f = function(z) -grow * (inset(r[6], z) - inset(r[6], z, 1)),
       B = [for (i = [0 : len(zs) - 2]) [f(zs[i] + 1e-6), f(zs[i + 1] - 1e-6)]], e = [for (b = B) each b])

@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-Nothing yet.
+- Fixed: the rounded foot of a tab hung out over a plate edge that was already rounded. It now stops there, with a note (#10).
+- Fixed: a rounded foot is mitred at square corners, as in 3D Builds.
 
 ## 2026-12-27, second release
 
