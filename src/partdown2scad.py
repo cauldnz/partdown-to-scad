@@ -109,14 +109,15 @@ def check(text, scad, sliders):
         import numpy as np, scoreboard as sb
         sys.argv = argv
     cases = [("the sizes it starts with", {})] + [(f"{p.name} = {g(v)}", {p.name: v}) for p in sliders for v in (p.low, p.high)]
-    if len(sliders) > 1: cases += [("every slider at its lowest", {p.name: p.low for p in sliders}), ("every slider at its highest", {p.name: p.high for p in sliders})]
+    if len(sliders) > 1: cases += [(f"every slider at its {end}", {p.name: getattr(p, field) for p in sliders}) for end, field in (("lowest", "low"), ("highest", "high"))]
     count = collections.Counter(); slowest = 0
     for label, sizes in cases:
         tmp = pathlib.Path(tempfile.mkdtemp()); (tmp / "part.part.txt").write_text(set_sizes(text, sizes)); src = set_sliders(scad, sizes)
         ref, err = sb.kernel(str(tmp / "part.part.txt")) if kernel else (None, None)
         if err:
-            why = re.search(r"ERROR \S+ (.*?)(?= ERROR | \d+ (?:body|bodies)|$)", err); count["no"] += 1
-            print(f"  NARROW THE RANGE  {label}: 3D Builds can't build it. {why[1][:150] if why else err[:150]}", flush=True); continue
+            why = re.search(r"ERROR \S+ (.*?)(?= ERROR | \d+ (?:body|bodies)|$)", err)
+            kind = "NOT ONE PART" if not sizes else "NARROW THE RANGE" if len(sizes) == 1 else "CLASH"; count[kind] += 1
+            print(f"  {kind}  {label}: 3D Builds can't build it. {why[1][:150] if why else err[:150]}", flush=True); continue
         # a thread may start anywhere round its rod, so a threaded part is right if one of ten starts matches
         turns = [None] + ([i / 10 + 0.03 for i in range(10)] if kernel and "thread(" in text else [])
         for turn in turns:
@@ -134,8 +135,9 @@ def check(text, scad, sliders):
             if good or plate: break
         slowest = max(slowest, seconds); count["ok" if good else "bad"] += 1
         print(f"  {'ok  ' if good else 'BAD '}  {label}: {how}" + "".join(f"\n        note: {n[:150]}" for n in notes[:3]), flush=True)
-    print(f"{count['ok']} of {len(cases)} " + ("match 3D Builds" if kernel else "draw") + (f", {count['no']} need{'s' if count['no'] == 1 else ''} a narrower range" if count["no"] else "") + f". The slowest took {slowest:.0f} s.")
-    return not count["bad"] and not count["no"]
+    narrow = count["NARROW THE RANGE"]
+    print(f"{count['ok']} of {len(cases)} " + ("match 3D Builds" if kernel else "draw") + (f", {narrow} need{'s' if narrow == 1 else ''} a narrower range" if narrow else "") + f". The slowest took {slowest:.0f} s.")
+    return not (count["bad"] or narrow or count["NOT ONE PART"])
 
 
 def main():

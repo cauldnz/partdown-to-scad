@@ -15,4 +15,5 @@
 - Look in BOSL2 before writing geometry by hand. MakerWorld has version 2.0.716.
 - `src/PartdownReader.scad` stays one file, because that's what MakerWorld takes.
 - When support changes, update `docs/supported.md` and `skill/partdown-reader/SKILL.md` together.
+- When the converter changes, update `docs/publish-a-customiser.md` and `skill/partdown-to-customiser/SKILL.md` together, and run `test/convert.py`.
 - MakerWorld is slower or faster than your computer depending on the part, so time big changes there before a release.

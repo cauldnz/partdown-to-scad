@@ -2,9 +2,10 @@
 
 Read [README.md](README.md), then [CONTRIBUTING.md](CONTRIBUTING.md): issue, branch, failing part, fix, pull request. Never push to `main`.
 
-- This repo is meant to be public. Keep out other people's parts, the 3D Builds kernel, names from the private scoreboard sets, and anything about the owner's other projects.
-- Main use: design in 3D Builds, publish as a parametric MakerWorld model (`src/partdown2scad.py`). Second: paste a part and print it from a phone (`src/PartdownReader.scad`).
-- Check with `python3 test/check.py`. Before a release, run `test/scoreboard.py` too. Both are plain scripts, so running them is cheap.
-- **No hedging in anything public** (owner's standing rule, 2026-12-27): README, docs, changelog, issues, pull requests, release notes and the listing. No disclaimers, no "not printed yet", no lists of what a test didn't cover. Say what it does and how to use it. Doubts and gaps go to the owner in chat. Read public text once more for this before you commit it.
+- **Turning someone's part into a customiser?** Follow [skill/partdown-to-customiser/SKILL.md](skill/partdown-to-customiser/SKILL.md). The rest of this file is for changing the project itself.
+- Main use: design in 3D Builds, publish as a parametric MakerWorld model (`src/partdown2scad.py`). Second: paste a part and print it (`src/PartdownReader.scad`).
+- Check with `python3 test/check.py` and `python3 test/convert.py`. Before a release, run `test/scoreboard.py` too. All are plain scripts, so running them is cheap.
+- Only add parts you wrote for this project. Keep out other people's designs and the 3D Builds kernel.
+- **Plain writing** in the README, docs, changelog, issues, pull requests and release notes. Say what it does and how to use it. No disclaimers. Read public text once more for this before you commit it.
 - One editor at a time on the reader.
-- The MakerWorld listing (model 3919636) is edited only when the owner says so. Its text and pictures are kept in his `maker-projects` repo.
+- MakerWorld listings are published and edited by the maintainer.

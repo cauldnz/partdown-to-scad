@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- New: a guide from a 3D Builds design to a MakerWorld customiser ([docs/publish-a-customiser.md](docs/publish-a-customiser.md)), and a skill that lets Claude do the conversion.
 - Fixed: the converter left out the slider after any size that has no label. It now makes one for every size with a range, in any length or angle unit, and names the sizes that get none (#21).
 - New: `partdown2scad.py --check` works without 3D Builds. It draws both ends of every slider, then all of them at their lowest and highest. With the 3D Builds kernel it compares each one too, and says which range to narrow.
 - New: a customiser made by the converter tells people to change a size back when sizes don't work together.
@@ -9,7 +10,7 @@
 
 ## 2026-12-27, third release
 
-On MakerWorld (private listing).
+On MakerWorld.
 
 - Fixed: the rounded foot of a tab hung out over a plate edge that was already rounded. It now stops there, with a note (#10).
 - Fixed: a rounded foot is mitred at square corners, as in 3D Builds.
@@ -28,7 +29,7 @@ On MakerWorld (private listing).
 
 ## 2026-12-27, second release
 
-On MakerWorld (private listing), now under CC BY.
+On MakerWorld, now under CC BY.
 
 - Moved to its own repo, under CC BY 4.0.
 - Fixed: an edge picked by a point was rounded past a slot that crosses it (#2).
@@ -39,4 +40,4 @@ On MakerWorld (private listing), now under CC BY.
 
 ## 2026-12-27, first release
 
-- On MakerWorld (private listing): the reader rebuilt on BOSL2, with threads, tubes, sweeps, lofts, splines, gears, shells and 3D Builds' own typefaces.
+- The reader rebuilt on BOSL2, with threads, tubes, sweeps, lofts, splines, gears, shells and 3D Builds' own typefaces.
